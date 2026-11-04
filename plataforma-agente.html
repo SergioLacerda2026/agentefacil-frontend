@@ -50,6 +50,9 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--i
 .sb-foot{padding:14px 16px;border-top:1px solid rgba(255,255,255,.07)}
 .sb-foot-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sb-user-info{display:flex;align-items:center;gap:10px;min-width:0}
+.sb-user-btn{background:none;border:none;padding:4px;margin:-4px;border-radius:8px;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sb-user-btn:hover,.sb-user-btn.active{background:rgba(255,255,255,.1)}
+.sb-user-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .user-avatar{width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0}
 .sb-logout-btn{flex-shrink:0;background:rgba(255,255,255,.08);border:none;border-radius:8px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.7);cursor:pointer}
 .plan-card{background:rgba(176,141,87,.15);border:1px solid rgba(176,141,87,.35);border-radius:10px;padding:12px 14px}
@@ -680,13 +683,13 @@ label.field-label{display:block}
   <div class="sb-foot">
     <div class="user-label" style="font-size:10px;color:rgba(255,255,255,.3);margin-bottom:6px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Logado como</div>
     <div class="sb-foot-row">
-      <div class="sb-user-info">
+      <button type="button" class="sb-user-info sb-user-btn" onclick="setTab('conta')" aria-label="Minha conta" title="Minha conta">
         <div id="current-user-avatar" class="user-avatar">—</div>
         <div class="user-text" style="min-width:0">
           <div id="current-user-name" style="font-size:12px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div>
           <div id="current-user-role" style="font-size:11px;color:rgba(255,255,255,.45)">—</div>
         </div>
-      </div>
+      </button>
       <button onclick="doLogout()" title="Sair" class="sb-logout-btn">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       </button>
@@ -1350,6 +1353,51 @@ label.field-label{display:block}
           <button class="btn btn-ghost btn-sm" onclick="loadAppointmentsFromServer()">↺ Atualizar</button>
         </div>
         <div style="padding:8px 0" id="appt-list"></div>
+      </div>
+    </div>
+
+    <!-- ══ MINHA CONTA (todos os papéis; aberta pelo avatar da barra lateral) ══ -->
+    <div class="view" id="view-conta">
+      <div class="card" style="max-width:520px">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🔒 Trocar minha senha</div>
+            <div class="card-desc">Só você define e troca a sua senha. Ao trocar, o acesso em outros aparelhos é encerrado.</div>
+          </div>
+        </div>
+        <form id="acc-form" style="padding:20px 22px" onsubmit="submitChangePassword(event)" novalidate>
+          <div id="acc-alert" class="form-alert" role="alert" style="display:none"></div>
+          <div class="field-group">
+            <div class="field-label">E-mail do login</div>
+            <input class="field" id="acc-email" type="email" readonly autocomplete="username" style="background:var(--bg)">
+          </div>
+          <div class="field-group">
+            <div class="field-label">Senha atual</div>
+            <div class="password-wrap">
+              <input class="field" id="acc-current" type="password" autocomplete="current-password" oninput="validateAccForm()">
+              <button type="button" class="password-toggle" onclick="togglePwd('acc-current', this)" aria-label="Mostrar senha" aria-pressed="false">👁</button>
+            </div>
+            <div class="field-error" id="err-acc-current"></div>
+          </div>
+          <div class="field-group">
+            <div class="field-label">Nova senha</div>
+            <div class="password-wrap">
+              <input class="field" id="acc-new" type="password" autocomplete="new-password" oninput="validateAccForm()">
+              <button type="button" class="password-toggle" onclick="togglePwd('acc-new', this)" aria-label="Mostrar senha" aria-pressed="false">👁</button>
+            </div>
+            <div class="field-error" id="err-acc-new"></div>
+            <div class="field-hint">Mínimo de 10 caracteres.</div>
+          </div>
+          <div class="field-group">
+            <div class="field-label">Repita a nova senha</div>
+            <div class="password-wrap">
+              <input class="field" id="acc-confirm" type="password" autocomplete="new-password" oninput="validateAccForm()">
+              <button type="button" class="password-toggle" onclick="togglePwd('acc-confirm', this)" aria-label="Mostrar senha" aria-pressed="false">👁</button>
+            </div>
+            <div class="field-error" id="err-acc-confirm"></div>
+          </div>
+          <button type="submit" class="btn btn-accent" id="acc-btn" disabled style="width:100%">Trocar senha</button>
+        </form>
       </div>
     </div>
 
@@ -2311,6 +2359,123 @@ async function doSetPassword(e){
   afterLoginSuccess();
 }
 
+// ── MINHA CONTA: trocar a própria senha (POST /api/account/password) ──
+// A senha atual errada é 400 senha_atual_incorreta (nunca 401: 401 aqui = sessão expirada, tratada pelo apiFetch).
+// As senhas ficam só nos campos: limpas após o envio, ao abrir a tela e no logout; nunca em variável global.
+const ACC_TXT = {
+  atualIncorreta: 'A senha atual está incorreta.',
+  igual: 'A nova senha precisa ser diferente da atual.',
+  preencha: 'Preencha a senha atual e a nova senha.',
+  verificacao: 'Não foi possível conferir a senha atual agora. Tente novamente em instantes.',
+  ok: '✓ Senha alterada.',
+  okOutros: '✓ Senha alterada. O acesso em outros aparelhos foi encerrado.',
+  avisoOutros: '⚠ Senha alterada, mas não conseguimos encerrar o acesso em outros aparelhos. Se você não reconhece algum acesso, troque a senha de novo.',
+};
+let accInFlight = false;
+
+function accClearFields(){
+  ['acc-current','acc-new','acc-confirm'].forEach(id => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.value = ''; el.type = 'password'; el.classList.remove('invalid');
+    const err = document.getElementById('err-' + id);
+    if(err) err.textContent = '';
+  });
+  document.querySelectorAll('#acc-form .password-toggle').forEach(b => {
+    b.textContent = '👁'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', 'Mostrar senha');
+  });
+}
+
+// Abre/zera a tela. O e-mail do login vem do próprio token (campo "email" do JWT): só leitura.
+function accReset(){
+  const form = document.getElementById('acc-form');
+  if(!form) return;
+  accClearFields();
+  setFormAlert('acc-alert', '', '');
+  const email = (authToken && jwtPayload(authToken) || {}).email;
+  document.getElementById('acc-email').value = typeof email === 'string' ? email : '';
+  const btn = document.getElementById('acc-btn');
+  btn.disabled = true; btn.textContent = 'Trocar senha';
+}
+
+function validateAccForm(){
+  const cur = document.getElementById('acc-current');
+  const a = document.getElementById('acc-new');
+  const b = document.getElementById('acc-confirm');
+  const eA = pwdLocalError(a.value);
+  const eB = b.value && a.value !== b.value ? AUTH_TXT.diferentes : '';
+  document.getElementById('err-acc-new').textContent = eA ? '⚠ ' + eA : '';
+  document.getElementById('err-acc-confirm').textContent = eB ? '⚠ ' + eB : '';
+  document.getElementById('err-acc-current').textContent = '';
+  cur.classList.remove('invalid');
+  a.classList.toggle('invalid', !!eA);
+  b.classList.toggle('invalid', !!eB);
+  const ok = !!cur.value && !!a.value && !eA && !!b.value && !eB;
+  document.getElementById('acc-btn').disabled = !ok || accInFlight;
+  return ok;
+}
+
+async function submitChangePassword(e){
+  e.preventDefault();
+  if(accInFlight || !validateAccForm()) return;
+  const curEl = document.getElementById('acc-current');
+  const newEl = document.getElementById('acc-new');
+  const btn = document.getElementById('acc-btn');
+  setFormAlert('acc-alert', '', '');
+  accInFlight = true;
+  btn.disabled = true;
+  btn.textContent = 'Trocando...';
+  try{
+    const res = await apiFetch('/api/account/password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password: curEl.value, new_password: newEl.value })
+    });
+    const data = await res.json().catch(() => ({}));
+    if(res.ok){
+      accClearFields();
+      if(data.other_sessions_ended === false) setFormAlert('acc-alert', ACC_TXT.avisoOutros, 'info');
+      else setFormAlert('acc-alert', data.other_sessions_ended === true ? ACC_TXT.okOutros : ACC_TXT.ok, 'success');
+      return;
+    }
+    const code = typeof data.code === 'string' ? data.code : '';
+    if(code === 'senha_atual_incorreta'){
+      curEl.value = '';
+      curEl.classList.add('invalid');
+      document.getElementById('err-acc-current').textContent = '⚠ ' + ACC_TXT.atualIncorreta;
+      curEl.focus();
+    }else if(code === 'senha_igual'){
+      document.getElementById('err-acc-new').textContent = '⚠ ' + ACC_TXT.igual;
+      newEl.classList.add('invalid');
+    }else if(code === 'senha_curta' || code === 'senha_longa' || code === 'senha_fraca'){
+      const t = code === 'senha_curta' ? AUTH_TXT.curta : code === 'senha_longa' ? AUTH_TXT.longa : AUTH_TXT.fraca;
+      document.getElementById('err-acc-new').textContent = '⚠ ' + t;
+      newEl.classList.add('invalid');
+    }else if(res.status === 429 || code === 'muitas_tentativas'){
+      setFormAlert('acc-alert', '⚠ ' + AUTH_TXT.muitas, 'error');
+    }else if(res.status === 503 || code === 'verificacao_indisponivel'){
+      setFormAlert('acc-alert', '⚠ ' + ACC_TXT.verificacao, 'error');
+    }else if(res.status === 502 || code === 'senha_nao_alterada'){
+      setFormAlert('acc-alert', '⚠ ' + AUTH_TXT.naoAlterada, 'error');
+    }else if(code === 'dados_invalidos'){
+      setFormAlert('acc-alert', '⚠ ' + ACC_TXT.preencha, 'error');
+    }else if(res.status === 401){
+      // sessão expirada: o apiFetch já levou ao login
+    }else{
+      setFormAlert('acc-alert', '⚠ ' + AUTH_TXT.generico, 'error');
+    }
+  }catch(err){
+    console.error('[submitChangePassword] erro de rede');
+    setFormAlert('acc-alert', '⚠ ' + AUTH_TXT.semRede, 'error');
+  }finally{
+    accInFlight = false;
+    btn.textContent = 'Trocar senha';
+    // sem validateAccForm(): ele apagaria a mensagem de erro do servidor que acabou de ser mostrada
+    const a = document.getElementById('acc-new'), c = document.getElementById('acc-confirm'), cur = document.getElementById('acc-current');
+    if(a && c && cur) btn.disabled = !(cur.value && a.value && !pwdLocalError(a.value) && c.value && a.value === c.value);
+  }
+}
+
 // Zera todo o estado em memória (listas e chat de teste) que pertence ao
 // login anterior. Sem isso, um novo login na mesma sessão do navegador
 // continuava mostrando dado do tenant anterior até o usuário clicar em
@@ -2368,6 +2533,7 @@ function resetTenantState(){
   // Volta pra aba inicial em vez de deixar a aba que estava ativa no login
   // anterior — assim o próximo login nunca reabre direto numa tela cujo
   // dado ainda não foi buscado de novo.
+  accReset();
   setTab('visao');
 }
 
@@ -2558,15 +2724,15 @@ async function checkExistingSession(){
 }
 
 // ── NAVIGATION ──
-const titles = {visao:'Visão geral',conversas:'Conversas',conhecimento:'Base de conhecimento',profissionais:'Profissionais',config:'Configurações',whatsapp:'WhatsApp',fiscal:'Dados fiscais',testar:'Testar agente',agendamentos:'Agendamentos','plat-visao':'Visão geral da plataforma',clientes:'Clientes da plataforma',precos:'Configuração de Preços',comercial:'Fechamentos Comerciais'};
+const titles = {conta:'Minha conta',visao:'Visão geral',conversas:'Conversas',conhecimento:'Base de conhecimento',profissionais:'Profissionais',config:'Configurações',whatsapp:'WhatsApp',fiscal:'Dados fiscais',testar:'Testar agente',agendamentos:'Agendamentos','plat-visao':'Visão geral da plataforma',clientes:'Clientes da plataforma',precos:'Configuração de Preços',comercial:'Fechamentos Comerciais'};
 
 // Views de nível cliente liberadas por papel. As views de plataforma
 // ('clientes'/'precos') ficam de fora — continuam controladas só por
 // isPlatformAdmin, como já era antes disso existir.
 const ROLE_VIEWS = {
-  admin:        ['visao','conversas','conhecimento','profissionais','config','whatsapp','fiscal','testar','agendamentos'],
-  colaborador:  ['visao','conversas','profissionais','agendamentos'],
-  profissional: ['visao','agendamentos'],
+  admin:        ['visao','conversas','conhecimento','profissionais','config','whatsapp','fiscal','testar','agendamentos','conta'],
+  colaborador:  ['visao','conversas','profissionais','agendamentos','conta'],
+  profissional: ['visao','agendamentos','conta'],
 };
 
 function isViewAllowed(id){
@@ -2613,6 +2779,8 @@ function setTab(id, navEl, tabEl){
   if(id==='precos') loadPricingConfig();
   if(id==='comercial') loadCommercialCloseRequestsFromServer();
   if(id==='plat-visao') loadPlatformOverviewFromServer();
+  if(id==='conta') accReset();
+  document.querySelectorAll('.sb-user-btn').forEach(b=>{ b.classList.toggle('active', id==='conta'); if(id==='conta') b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
 }
 
 // ── LEGENDA DOS ÍCONES DO MENU (só com a barra recolhida) ──
