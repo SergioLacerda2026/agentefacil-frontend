@@ -313,7 +313,7 @@ button.st-btn{cursor:pointer}
 .login-title span{color:var(--accent)}
 .login-sub{font-size:13px;color:var(--muted);text-align:center;margin-bottom:24px}
 .login-error{font-size:12px;color:var(--red);min-height:16px;margin:8px 0 0;text-align:center}
-.field:focus{border-color:var(--accent)}
+.auth-link{display:block;width:100%;min-height:44px;background:none;border:none;padding:0;color:var(--accent);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;cursor:pointer}.field:focus{border-color:var(--accent)}
 textarea.field{resize:vertical;min-height:80px}
 .toggle-row{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
 .toggle-row:last-child{margin-bottom:0}
@@ -562,7 +562,65 @@ label.field-label{display:block}
       </div>
       <div class="login-error" id="login-error"></div>
       <button class="btn btn-accent" id="login-btn" type="submit" style="width:100%;padding:11px;margin-top:6px">Entrar</button>
+      <button class="auth-link" type="button" style="margin-top:6px" onclick="showAuthPane('forgot')">Esqueci minha senha</button>
     </form>
+  </div>
+</div>
+
+<!-- TELA DE SENHA: "Esqueci minha senha", criar/definir senha (link do e-mail) e link vencido -->
+<div id="auth-screen" class="login-screen" style="display:none">
+  <div class="login-card">
+    <div class="login-logo agent-mascot"></div>
+    <div class="login-title">Convert <span>IA</span></div>
+
+    <div id="auth-pane-forgot" style="display:none">
+      <div class="login-sub">Informe o e-mail do seu acesso. Enviaremos um link para criar uma nova senha.</div>
+      <form onsubmit="event.preventDefault();doForgot();" novalidate>
+        <div class="field-group">
+          <div class="field-label">E-mail</div>
+          <input class="field" type="email" id="auth-email" placeholder="voce@exemplo.com" autocomplete="email">
+        </div>
+        <div id="auth-forgot-err" class="login-error" role="alert"></div>
+        <div id="auth-forgot-ok" class="form-alert success" role="status" style="display:none;margin:8px 0 0"></div>
+        <button class="btn btn-accent" id="auth-forgot-btn" type="submit" style="width:100%;padding:11px;margin-top:10px">Enviar link</button>
+      </form>
+      <button class="auth-link" type="button" style="margin-top:6px" onclick="leaveAuthScreen()">Voltar ao login</button>
+    </div>
+
+    <div id="auth-pane-setpwd" style="display:none">
+      <div class="login-title" id="sp-title" style="margin-bottom:4px">Criar sua senha</div>
+      <div class="login-sub" style="margin-bottom:12px">Defina a senha agora. Este acesso vale por 1 hora.</div>
+      <form onsubmit="doSetPassword(event)" novalidate>
+        <input type="text" id="sp-user" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none">
+        <div class="field-group">
+          <div class="field-label">Nova senha</div>
+          <div class="password-wrap">
+            <input class="field" id="sp-new" type="password" autocomplete="new-password" oninput="validateSetPwd()">
+            <button type="button" class="password-toggle" onclick="togglePwd('sp-new', this)" aria-label="Mostrar senha" aria-pressed="false">👁</button>
+          </div>
+          <div class="field-error" id="err-sp-new"></div>
+          <div class="field-hint">Mínimo de 10 caracteres.</div>
+        </div>
+        <div class="field-group">
+          <div class="field-label">Repita a nova senha</div>
+          <div class="password-wrap">
+            <input class="field" id="sp-confirm" type="password" autocomplete="new-password" oninput="validateSetPwd()">
+            <button type="button" class="password-toggle" onclick="togglePwd('sp-confirm', this)" aria-label="Mostrar senha" aria-pressed="false">👁</button>
+          </div>
+          <div class="field-error" id="err-sp-confirm"></div>
+        </div>
+        <div id="sp-alert" class="form-alert" role="alert" style="display:none"></div>
+        <button class="btn btn-accent" id="sp-btn" type="submit" disabled style="width:100%;padding:11px;margin-top:6px">Salvar senha</button>
+      </form>
+      <button class="auth-link" type="button" style="margin-top:6px" onclick="leaveAuthScreen()">Cancelar e voltar ao login</button>
+    </div>
+
+    <div id="auth-pane-linkerr" style="display:none">
+      <div class="login-title" style="margin-bottom:12px">Link indisponível</div>
+      <div class="form-alert error" id="auth-linkerr-text" role="alert"></div>
+      <button class="btn btn-accent" type="button" style="width:100%;padding:11px" onclick="showAuthPane('forgot')">Esqueci minha senha</button>
+      <button class="auth-link" type="button" style="margin-top:6px" onclick="leaveAuthScreen()">Voltar ao login</button>
+    </div>
   </div>
 </div>
 
@@ -2003,6 +2061,7 @@ function doLogout(){
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('app-shell').style.display = 'none';
   document.getElementById('complete-profile-modal').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'none';
 
   // Recria os campos do zero: limpar .value não basta, o navegador mantém
   // seu próprio preview/estado de autofill associado ao nó antigo depois
@@ -2013,6 +2072,243 @@ function doLogout(){
     freshEl.value = '';
     oldEl.replaceWith(freshEl);
   });
+}
+
+// ── SENHA: "Esqueci minha senha" e link do e-mail (convite / recuperação) ──
+// O link do e-mail chega com a sessão no fragmento da URL (#access_token=...&type=invite|recovery).
+// Os tokens do link ficam SÓ nestas variáveis (nunca em localStorage, DOM, console ou texto de erro) até a
+// senha ser definida; só então viram a sessão do painel (saveSession). A senha digitada fica só no campo.
+let authLinkToken = null;
+let authLinkRefresh = null;
+const AUTH_TXT = {
+  linkVencido: 'Este link venceu ou já foi usado. Peça um novo em "Esqueci minha senha".',
+  linkInvalido: 'Este acesso não vale mais para criar a senha. Peça um novo link em "Esqueci minha senha".',
+  semRede: 'Não foi possível conectar ao servidor. Verifique sua internet.',
+  generico: 'Não foi possível concluir agora. Tente novamente em instantes.',
+  muitas: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+  emailInvalido: 'Informe um e-mail válido.',
+  curta: 'A senha precisa ter pelo menos 10 caracteres.',
+  longa: 'A senha é longa demais (máximo de 72 caracteres).',
+  fraca: 'Esta senha é muito comum ou fácil de adivinhar. Escolha outra, misturando letras, números ou símbolos.',
+  diferentes: 'As duas senhas precisam ser iguais.',
+  naoAlterada: 'Não foi possível alterar a senha agora. Tente novamente em instantes.',
+  forgotOk: 'Se este e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Verifique também a caixa de spam. O link vale 24 horas e só pode ser usado uma vez.',
+};
+const PWD_MIN_LEN = 10;
+const PWD_MAX_BYTES = 72;
+
+// Lê o fragmento e o REMOVE da URL na mesma execução síncrona. Devolve null (nada a fazer),
+// { ignore:true } (fragmento que não é nosso), { error:true } ou { token, refresh, type }.
+function readAuthLink(){
+  const h = location.hash;
+  if(!h || h.length < 2) return null;
+  const p = new URLSearchParams(h.slice(1));
+  const hasTok = p.has('access_token');
+  const hasErr = p.has('error') || p.has('error_code');
+  if(!hasTok && !hasErr) return null;
+  const out = hasTok
+    ? { token: p.get('access_token'), refresh: p.get('refresh_token'), type: p.get('type') }
+    : { error: true };
+  history.replaceState(null, '', location.pathname + location.search);
+  if(hasTok && out.type !== 'invite' && out.type !== 'recovery') return { ignore: true };
+  return out;
+}
+
+// true = o link assumiu a tela (não consulte a sessão guardada).
+function startAuthLinkFlow(){
+  const l = readAuthLink();
+  if(!l || l.ignore) return false;
+  if(l.error || !l.token){ showAuthPane('linkerr', AUTH_TXT.linkVencido); return true; }
+  authLinkToken = l.token;
+  authLinkRefresh = l.refresh || null;
+  const email = (jwtPayload(l.token) || {}).email;
+  document.getElementById('sp-user').value = typeof email === 'string' ? email : '';
+  document.getElementById('sp-title').textContent = l.type === 'invite' ? 'Criar sua senha' : 'Definir nova senha';
+  showAuthPane('setpwd');
+  return true;
+}
+
+function showAuthPane(name, text){
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'flex';
+  ['forgot','setpwd','linkerr'].forEach(n => {
+    document.getElementById('auth-pane-' + n).style.display = n === name ? '' : 'none';
+  });
+  // Em qualquer painel os campos de senha nascem/ficam vazios: nada digitado sobra num campo oculto.
+  ['sp-new','sp-confirm'].forEach(id => { const el = document.getElementById(id); el.value = ''; el.type = 'password'; });
+  let focusId = null;
+  if(name === 'forgot'){
+    const loginEmail = document.getElementById('login-email');
+    const emailEl = document.getElementById('auth-email');
+    if(loginEmail && !emailEl.value) emailEl.value = loginEmail.value.trim();
+    document.getElementById('auth-forgot-err').textContent = '';
+    focusId = 'auth-email';
+  }else if(name === 'setpwd'){
+    document.querySelectorAll('#auth-pane-setpwd .password-toggle').forEach(b => {
+      b.textContent = '👁'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', 'Mostrar senha');
+    });
+    setFormAlert('sp-alert', '', '');
+    validateSetPwd();
+    focusId = 'sp-new';
+  }else if(name === 'linkerr'){
+    document.getElementById('auth-linkerr-text').textContent = text || AUTH_TXT.linkVencido;
+    authLinkToken = null; authLinkRefresh = null;
+  }
+  if(focusId) document.getElementById(focusId).focus();
+}
+
+// Sai da tela de senha (descarta o link) e volta ao fluxo normal: login, ou a sessão que já estava guardada.
+function leaveAuthScreen(){
+  authLinkToken = null; authLinkRefresh = null;
+  ['sp-new','sp-confirm'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('auth-screen').style.display = 'none';
+  stopForgotCooldown();
+  checkExistingSession();
+}
+
+// "Esqueci minha senha": o backend responde 200 igual exista ou não o e-mail. O botão espera 60 s
+// (o servidor descarta pedidos em menos de 60 s para o mesmo e-mail, e a pessoa acharia que travou).
+let forgotInFlight = false;
+let forgotTimer = null;
+let forgotLeft = 0;
+function stopForgotCooldown(){
+  clearInterval(forgotTimer); forgotTimer = null; forgotLeft = 0;
+  const btn = document.getElementById('auth-forgot-btn');
+  if(btn){ btn.disabled = false; btn.textContent = 'Enviar link'; }
+  const ok = document.getElementById('auth-forgot-ok');
+  if(ok){ ok.style.display = 'none'; ok.textContent = ''; }
+}
+function startForgotCooldown(sec){
+  forgotLeft = sec;
+  const btn = document.getElementById('auth-forgot-btn');
+  const tick = () => {
+    if(forgotLeft <= 0){ clearInterval(forgotTimer); forgotTimer = null; btn.disabled = false; btn.textContent = 'Enviar de novo'; return; }
+    btn.disabled = true; btn.textContent = `Enviar de novo em ${forgotLeft} s`; forgotLeft--;
+  };
+  clearInterval(forgotTimer);
+  tick();
+  forgotTimer = setInterval(tick, 1000);
+}
+
+async function doForgot(){
+  if(forgotInFlight || forgotLeft > 0) return;
+  const errEl = document.getElementById('auth-forgot-err');
+  const okEl = document.getElementById('auth-forgot-ok');
+  const btn = document.getElementById('auth-forgot-btn');
+  const email = document.getElementById('auth-email').value.trim();
+  errEl.textContent = '';
+  okEl.style.display = 'none';
+  if(!isValidEmail(email)){ errEl.textContent = '⚠ ' + AUTH_TXT.emailInvalido; return; }
+  forgotInFlight = true;
+  btn.disabled = true;
+  btn.textContent = 'Enviando...';
+  let started = false;
+  try{
+    const res = await fetch(`${BACKEND_URL}/api/auth/forgot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json().catch(() => ({}));
+    if(res.ok){
+      okEl.textContent = '✓ ' + AUTH_TXT.forgotOk;
+      okEl.style.display = 'block';
+      started = true;
+      startForgotCooldown(60);
+    }else if(data.code === 'email_invalido'){
+      errEl.textContent = '⚠ ' + AUTH_TXT.emailInvalido;
+    }else if(res.status === 429 || data.code === 'muitas_tentativas'){
+      errEl.textContent = '⚠ ' + AUTH_TXT.muitas;
+    }else{
+      errEl.textContent = '⚠ ' + AUTH_TXT.generico;
+    }
+  }catch(e){
+    console.error('[doForgot] erro de rede');
+    errEl.textContent = '⚠ ' + AUTH_TXT.semRede;
+  }finally{
+    forgotInFlight = false;
+    if(!started){ btn.disabled = false; btn.textContent = 'Enviar link'; }
+  }
+}
+
+// Regras locais iguais às do servidor (10 caracteres; 72 bytes). Senha "fraca" só o servidor sabe.
+function pwdLocalError(v){
+  if(!v) return '';
+  if([...v].length < PWD_MIN_LEN) return AUTH_TXT.curta;
+  if(new TextEncoder().encode(v).length > PWD_MAX_BYTES) return AUTH_TXT.longa;
+  return '';
+}
+
+function validateSetPwd(){
+  const a = document.getElementById('sp-new');
+  const b = document.getElementById('sp-confirm');
+  const eA = pwdLocalError(a.value);
+  const eB = b.value && a.value !== b.value ? AUTH_TXT.diferentes : '';
+  document.getElementById('err-sp-new').textContent = eA ? '⚠ ' + eA : '';
+  document.getElementById('err-sp-confirm').textContent = eB ? '⚠ ' + eB : '';
+  a.classList.toggle('invalid', !!eA);
+  b.classList.toggle('invalid', !!eB);
+  const ok = !!a.value && !eA && !!b.value && !eB;
+  document.getElementById('sp-btn').disabled = !ok;
+  return ok;
+}
+
+let setPwdInFlight = false;
+async function doSetPassword(e){
+  e.preventDefault();
+  if(setPwdInFlight || !authLinkToken || !validateSetPwd()) return;
+  const pwdEl = document.getElementById('sp-new');
+  const btn = document.getElementById('sp-btn');
+  setFormAlert('sp-alert', '', '');
+  setPwdInFlight = true;
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+  let done = false;
+  try{
+    // fetch direto (não apiFetch): quem manda é o token do LINK, não a sessão guardada.
+    const res = await fetch(`${BACKEND_URL}/api/account/set-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authLinkToken}` },
+      body: JSON.stringify({ new_password: pwdEl.value })
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok){
+      const code = typeof data.code === 'string' ? data.code : '';
+      if(res.status === 401 || code === 'link_necessario'){ showAuthPane('linkerr', AUTH_TXT.linkInvalido); return; }
+      let msg = AUTH_TXT.generico;
+      if(code === 'senha_curta') msg = AUTH_TXT.curta;
+      else if(code === 'senha_longa') msg = AUTH_TXT.longa;
+      else if(code === 'senha_fraca') msg = AUTH_TXT.fraca;
+      else if(code === 'senha_nao_alterada' || res.status === 502) msg = AUTH_TXT.naoAlterada;
+      else if(res.status === 429 || code === 'muitas_tentativas') msg = AUTH_TXT.muitas;
+      else if(code === 'dados_invalidos') msg = 'Informe a nova senha.';
+      setFormAlert('sp-alert', '⚠ ' + msg, 'error');
+      return;
+    }
+    done = true;
+  }catch(err){
+    console.error('[doSetPassword] erro de rede');
+    setFormAlert('sp-alert', '⚠ ' + AUTH_TXT.semRede, 'error');
+    return;
+  }finally{
+    setPwdInFlight = false;
+    btn.textContent = 'Salvar senha';
+    if(!done) validateSetPwd();
+  }
+  // Senha definida: a sessão do link vira a sessão do painel (entra direto, sem digitar a senha de novo).
+  const access = authLinkToken, refresh = authLinkRefresh;
+  authLinkToken = null; authLinkRefresh = null;
+  pwdEl.value = ''; document.getElementById('sp-confirm').value = '';
+  resetTenantState();
+  saveSession(access, refresh);
+  await loadCurrentUser();
+  document.getElementById('auth-screen').style.display = 'none';
+  if(!currentUser){
+    doLogout();
+    document.getElementById('login-error').textContent = 'Senha criada. Entre com seu e-mail e a nova senha.';
+    return;
+  }
+  afterLoginSuccess();
 }
 
 // Zera todo o estado em memória (listas e chat de teste) que pertence ao
@@ -4811,6 +5107,8 @@ function togglePwd(inputId, btnEl){
   const show = el.type === 'password';
   el.type = show ? 'text' : 'password';
   btnEl.textContent = show ? '🙈' : '👁';
+  btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
+  btnEl.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
 }
 
 function setFormAlert(elId, message, kind){
@@ -10244,7 +10542,8 @@ async function waAdminDisconnect(id){
 }
 
 // ── INIT ──
-checkExistingSession();
+// Link do e-mail (convite/recuperação) tem prioridade sobre a sessão guardada: a tela de senha abre primeiro.
+if(!startAuthLinkFlow()) checkExistingSession();
 </script>
 </body>
 </html>
