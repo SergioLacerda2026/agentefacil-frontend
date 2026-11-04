@@ -467,7 +467,7 @@ textarea.field{resize:vertical;min-height:80px}
 .wa-who-body{margin-top:12px}
 .wa-banner-bad{background:var(--red-l);border-color:#FCA5A5;color:#991B1B}
 label.field-label{display:block}
-.form-alert.info{background:var(--amber-l);color:#92400E}
+.form-alert.info{background:var(--amber-l);color:#92400E;border:1px solid #FCD34D}
 .wa-adm-box{border-top:1px solid var(--border);padding-top:16px}
 .wa-adm-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
 .wa-adm-reply{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap;margin-top:8px}
@@ -961,15 +961,7 @@ label.field-label{display:block}
                 <div class="field-label">E-mail de login</div>
                 <input class="field" id="prof-email" type="email" autocomplete="off" oninput="validateProfForm()">
                 <div class="field-error" id="err-prof-email"></div>
-              </div>
-              <div class="field-group">
-                <div class="field-label">Senha inicial</div>
-                <div class="password-wrap">
-                  <input class="field" id="prof-password" type="password" autocomplete="new-password" oninput="validateProfForm()">
-                  <button type="button" class="password-toggle" id="prof-password-toggle" onclick="togglePwd('prof-password', this)" aria-label="Mostrar/ocultar senha">👁</button>
-                </div>
-                <div class="field-error" id="err-prof-password"></div>
-                <div class="field-hint">Combine com o profissional para trocar depois.</div>
+                <div class="field-hint">Enviamos um convite por e-mail (o link vale 24 horas). A pessoa cria a própria senha.</div>
               </div>
               <button type="submit" class="btn btn-accent" id="btn-prof-submit" disabled style="width:100%">Cadastrar profissional</button>
             </form>
@@ -1501,15 +1493,7 @@ label.field-label{display:block}
             <div class="field-label">E-mail de login do administrador</div>
             <input class="field" id="client-adminEmail" type="email" autocomplete="off" oninput="validateClientForm()">
             <div class="field-error" id="err-client-adminEmail"></div>
-          </div>
-          <div class="field-group">
-            <div class="field-label">Senha inicial</div>
-            <div class="password-wrap">
-              <input class="field" id="client-adminPassword" type="password" autocomplete="new-password" oninput="validateClientForm()">
-              <button type="button" class="password-toggle" id="client-adminPassword-toggle" onclick="togglePwd('client-adminPassword', this)" aria-label="Mostrar/ocultar senha">👁</button>
-            </div>
-            <div class="field-error" id="err-client-adminPassword"></div>
-            <div class="field-hint">Combine com o administrador para trocar depois.</div>
+            <div class="field-hint">Enviamos um convite por e-mail (o link vale 24 horas). O administrador cria a própria senha.</div>
           </div>
           <div class="field-group">
             <div class="field-label">Profissionais contratados <span style="font-weight:400;color:var(--muted)">(opcional)</span></div>
@@ -2373,6 +2357,22 @@ const ACC_TXT = {
 };
 let accInFlight = false;
 
+// Erros de envio de convite/link (cadastro, reenvio, link de acesso). Há rotas que respondem só { error } sem "code";
+// nelas o texto do servidor (catálogo fixo, sem dado do pedido) é mostrado como veio. 502 = falha de envio.
+const INVITE_TXT = {
+  email_em_uso: 'Este e-mail não pode ser usado. Tente outro endereço.',
+  email_invalido: 'Informe um e-mail válido para o login.',
+  convite_nao_enviado: 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.',
+  envio_limitado: 'Limite de envio de e-mails atingido. Aguarde alguns minutos e tente novamente.',
+};
+// creating=true: o cadastro não chegou a existir (confirmado no backend) e o texto diz isso.
+function inviteErrorText(res, data, creating){
+  const code = data && typeof data.code === 'string' ? data.code : '';
+  const fail = code === 'convite_nao_enviado' || (!code && res.status === 502);
+  if(fail) return INVITE_TXT.convite_nao_enviado + (creating ? ' O cadastro não foi feito.' : '');
+  return INVITE_TXT[code] || '';
+}
+
 function accClearFields(){
   ['acc-current','acc-new','acc-confirm'].forEach(id => {
     const el = document.getElementById(id);
@@ -2476,6 +2476,183 @@ async function submitChangePassword(e){
   }
 }
 
+// ── CONVITE DO PROFISSIONAL: selo em texto, reenvio e contagem regressiva ──
+// invite_status vem pronto do servidor (pendente | expirado | aceito | null = cadastro sem convite).
+function inviteBadge(p){
+  const base = 'font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;white-space:nowrap;';
+  if(p.invite_status === 'pendente') return `<span style="${base}background:var(--amber-l);color:#92400E">✉ Convite pendente</span>`;
+  if(p.invite_status === 'expirado') return `<span style="${base}background:var(--red-l);color:#991B1B">⚠ Convite expirado</span>`;
+  if(p.invite_status === 'aceito') return `<span style="${base}background:var(--green-l);color:var(--green)">✓ Convite aceito</span>`;
+  return '';
+}
+
+function inviteDetailBlock(p){
+  if(p.invite_status !== 'pendente' && p.invite_status !== 'expirado') return '';
+  const id = p.id;
+  const dt = p.invited_at ? new Date(p.invited_at) : null;
+  const when = dt && !isNaN(dt)
+    ? `${dt.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' })} às ${dt.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}`
+    : '';
+  const exp = p.invite_status === 'expirado';
+  const head = exp ? '⚠ Convite expirado' : '✉ Convite pendente';
+  const msg = exp
+    ? `O link enviado${when ? ' em ' + when : ''} venceu. Envie um novo convite.`
+    : `Enviado${when ? ' em ' + when : ''}. O link vale 24 horas.`;
+  return `<div>
+        <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Acesso ao painel</div>
+        <div class="form-alert ${exp ? 'error' : 'info'}" style="margin-bottom:10px"><strong>${head}</strong><br>${msg}</div>
+        <div id="inv-alert-${apuEsc(id)}" class="form-alert" role="alert" style="display:none"></div>
+        <div class="field-label" style="margin-bottom:4px">Corrigir o e-mail de login <span style="font-weight:400;color:var(--muted)">(opcional)</span></div>
+        <input class="field" id="inv-email-${apuEsc(id)}" type="email" autocomplete="off" placeholder="Em branco: manter o atual">
+        <div class="field-error" id="err-inv-email-${apuEsc(id)}"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="inv-btn-${apuEsc(id)}" style="margin-top:8px" onclick="resendInvite(${convJsArg(id)})">Reenviar convite</button>
+      </div>`;
+}
+
+const invCd = {};            // id → { left, timer }: contagem regressiva do reenvio
+const invBusy = new Set();   // ids com reenvio em andamento
+
+function invAlert(id, msg, kind){
+  setFormAlert('inv-alert-' + id, msg, kind);
+  const el = document.getElementById('inv-alert-' + id);
+  if(el) delete el.dataset.cd;
+}
+function invPaint(id){
+  const c = invCd[id], btn = document.getElementById('inv-btn-' + id);
+  if(c && btn){ btn.disabled = true; btn.textContent = `Reenviar em ${c.left + 1} s`; }
+}
+function invStopCd(id){
+  if(invCd[id]){ clearInterval(invCd[id].timer); delete invCd[id]; }
+}
+function invStopAll(){
+  Object.keys(invCd).forEach(invStopCd);
+  invBusy.clear();
+}
+function invTick(id){
+  const c = invCd[id];
+  if(!c) return;
+  const btn = document.getElementById('inv-btn-' + id), al = document.getElementById('inv-alert-' + id);
+  if(c.left <= 0){
+    invStopCd(id);
+    if(btn && !invBusy.has(id)){ btn.disabled = false; btn.textContent = 'Reenviar convite'; }
+    if(al && al.dataset.cd) invAlert(id, '', '');
+    return;
+  }
+  if(btn){ btn.disabled = true; btn.textContent = `Reenviar em ${c.left} s`; }
+  if(al && al.dataset.cd) al.textContent = `⚠ Aguarde ${c.left} s para reenviar o convite.`;
+  c.left--;
+}
+function invStartCd(id, sec, withAlert){
+  invStopCd(id);
+  const c = invCd[id] = { left: sec, timer: null };
+  if(withAlert){
+    invAlert(id, '⚠ Aguarde para reenviar o convite.', 'error');
+    const al = document.getElementById('inv-alert-' + id);
+    if(al) al.dataset.cd = '1';
+  }
+  invTick(id);
+  c.timer = setInterval(() => invTick(id), 1000);
+}
+
+async function resendInvite(id){
+  const btn = document.getElementById('inv-btn-' + id);
+  const emailEl = document.getElementById('inv-email-' + id);
+  const errEl = document.getElementById('err-inv-email-' + id);
+  if(!btn || !emailEl || btn.disabled || invBusy.has(id)) return;
+  const email = emailEl.value.trim();
+  errEl.textContent = '';
+  emailEl.classList.remove('invalid');
+  invAlert(id, '', '');
+  if(email && !isValidEmail(email)){
+    errEl.textContent = '⚠ ' + INVITE_TXT.email_invalido;
+    emailEl.classList.add('invalid');
+    return;
+  }
+  invBusy.add(id);
+  btn.disabled = true;
+  btn.textContent = 'Enviando...';
+  try{
+    const res = await apiFetch(`/api/professionals/${encodeURIComponent(id)}/resend-invite`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(email ? { email } : {})
+    });
+    const data = await res.json().catch(() => ({}));
+    if(res.ok){
+      const i = profissionais.findIndex(x => x.id === id);
+      if(i >= 0 && data.professional) profissionais[i] = Object.assign(profissionais[i], data.professional);
+      renderProfList();
+      selectProf(id);
+      invStartCd(id, 60, false);   // o servidor só aceita novo reenvio depois de 60 s
+      showToast(data.kind === 'recuperacao'
+        ? `✓ Link de acesso enviado para ${data.email_masked}.`
+        : `✓ Convite reenviado para ${data.email_masked}.`);
+      return;
+    }
+    const code = typeof data.code === 'string' ? data.code : '';
+    if(code === 'aguarde_para_reenviar' && Number(data.retry_after_seconds) > 0){
+      invStartCd(id, Math.ceil(Number(data.retry_after_seconds)), true);
+    }else if(code === 'email_em_uso' || code === 'email_invalido'){
+      errEl.textContent = '⚠ ' + INVITE_TXT[code];
+      emailEl.classList.add('invalid');
+    }else if(code === 'convite_nao_pendente'){
+      showToast('⚠ Esta pessoa já ativou o acesso. Ela mesma pode trocar a senha ou usar "Esqueci minha senha".', 8000);
+      await loadProfessionalsFromServer();
+      rerenderProfDetail();
+    }else if(code === 'profissional_nao_encontrado' || res.status === 404){
+      showToast('⚠ Profissional não encontrado.', 6000);
+      await loadProfessionalsFromServer();
+      rerenderProfDetail();
+    }else if(code === 'somente_admin'){
+      invAlert(id, '⚠ Só o administrador pode reenviar convites.', 'error');
+    }else{
+      invAlert(id, '⚠ ' + (inviteErrorText(res, data, false) || data.error || AUTH_TXT.generico), 'error');
+    }
+  }catch(err){
+    console.error('[resendInvite] erro de rede');
+    invAlert(id, '⚠ ' + AUTH_TXT.semRede, 'error');
+  }finally{
+    invBusy.delete(id);
+    const b = document.getElementById('inv-btn-' + id);
+    if(b && !invCd[id]){ b.disabled = false; b.textContent = 'Reenviar convite'; }
+  }
+}
+
+// ── CLIENTES DA PLATAFORMA: link de acesso ao administrador (último recurso; a plataforma nunca vê a senha) ──
+async function sendAccessLink(id){
+  const c = platformClients.find(x => x.id === id);
+  const btn = document.getElementById('btn-access-' + id);
+  if(!c || !btn || btn.disabled) return;
+  const ok = await confirmDialog({
+    titleId: 'access-dlg-title',
+    titleHtml: 'Enviar link de acesso?',
+    bodyHtml: `<div style="font-size:13px;color:var(--ink);line-height:1.5">Vamos enviar por e-mail um link de acesso ao administrador de <strong>${apuEsc(c.name)}</strong>. Ele cria uma nova senha pelo link. A plataforma não vê nem define a senha.</div>`,
+    confirmLabel: 'Enviar link',
+    confirmCls: 'btn-accent',
+  });
+  if(!ok) return;
+  const b1 = document.getElementById('btn-access-' + id);
+  if(b1){ b1.disabled = true; b1.textContent = 'Enviando...'; }
+  setFormAlert('access-alert-' + id, '', '');
+  try{
+    const res = await apiFetch(`/api/admin/clients/${encodeURIComponent(id)}/send-access-link`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if(res.ok){
+      setFormAlert('access-alert-' + id, `✓ Link de acesso enviado para ${data.email_masked}.`, 'success');
+    }else if(data.code === 'cliente_nao_encontrado' || res.status === 404){
+      setFormAlert('access-alert-' + id, '⚠ Cliente não encontrado.', 'error');
+    }else{
+      setFormAlert('access-alert-' + id, '⚠ ' + (inviteErrorText(res, data, false) || data.error || AUTH_TXT.generico), 'error');
+    }
+  }catch(err){
+    console.error('[sendAccessLink] erro de rede');
+    setFormAlert('access-alert-' + id, '⚠ ' + AUTH_TXT.semRede, 'error');
+  }finally{
+    const b2 = document.getElementById('btn-access-' + id);
+    if(b2){ b2.disabled = false; b2.textContent = 'Enviar link de acesso ao administrador'; }
+  }
+}
+
 // Zera todo o estado em memória (listas e chat de teste) que pertence ao
 // login anterior. Sem isso, um novo login na mesma sessão do navegador
 // continuava mostrando dado do tenant anterior até o usuário clicar em
@@ -2534,6 +2711,7 @@ function resetTenantState(){
   // anterior — assim o próximo login nunca reabre direto numa tela cujo
   // dado ainda não foi buscado de novo.
   accReset();
+  invStopAll();
   setTab('visao');
 }
 
@@ -4039,9 +4217,10 @@ function renderProfList(){
         <div style="font-size:13px;font-weight:600;color:var(--ink)">${p.name}${p.role==='admin'?' 👑':''}</div>
         <div style="font-size:12px;color:var(--muted);margin-top:2px">${p.role==='colaborador' ? 'Colaborador' : `${p.especialidade||'—'} · ${agendaDiasDe(p).map(d=>diasLabels[d]).join(', ')}`}${isAdmin ? priceListTag(p) : ''}</div>
       </div>
-      <div class="prof-row-badges" style="display:flex;align-items:center;gap:8px">
+      <div class="prof-row-badges" style="display:flex;align-items:center;justify-content:flex-end;gap:6px 8px">
         ${p.role==='colaborador' ? `<span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--muted);border:1px solid var(--border)">🤝 Colaborador</span>` : ''}
         ${p.role==='profissional' && !p.profile_completed ? `<span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--amber-l);color:#92400E">⏳ Cadastro pendente</span>` : ''}
+        ${isAdmin ? inviteBadge(p) : ''}
         <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:${p.active?'var(--green-l)':'var(--bg)'};color:${p.active?'var(--green)':'var(--muted)'}">${p.active?'Ativo':'Inativo'}</span>
         ${isAdmin?`<span style="font-size:11px;color:var(--light)">→</span>`:''}
       </div>
@@ -4133,6 +4312,7 @@ function selectProf(id){
       </div>
       ${isAdmin ? `
       ${priceDetailBlock(p)}
+      ${inviteDetailBlock(p)}
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Permissão de acesso ao painel</div>
         <select id="perm-${id}" onchange="updatePerm('${id}',this.value)" style="border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;font-family:inherit;width:100%;outline:none;color:var(--ink)" ${p.role==='admin'?'disabled':''}>
@@ -4156,6 +4336,7 @@ function selectProf(id){
         Para alterar as permissões, um administrador deve fazer isso.
       </div>`}
     </div>`;
+  invPaint(id);
 }
 
 // ── AGENDA SEMANAL DA FICHA ──────────────────────────────────────────────────
@@ -5395,17 +5576,13 @@ function hideAddProfForm(){
 }
 
 function resetAddProfForm(){
-  ['name','email','password'].forEach(f=>{
+  ['name','email'].forEach(f=>{
     const el = document.getElementById('prof-'+f);
     if(el) el.value = '';
     const err = document.getElementById('err-prof-'+f);
     if(err) err.textContent = '';
     if(el) el.classList.remove('invalid');
   });
-  const pwd = document.getElementById('prof-password');
-  if(pwd) pwd.type = 'password';
-  const toggleBtn = document.getElementById('prof-password-toggle');
-  if(toggleBtn) toggleBtn.textContent = '👁';
   const roleEl = document.getElementById('prof-role');
   if(roleEl) roleEl.value = 'profissional';
   const priceEl = document.getElementById('prof-price');
@@ -5418,12 +5595,10 @@ function validateProfField(field, minLen){
   const inputEl = document.getElementById('prof-'+field);
   if(!inputEl) return true;
   const raw = inputEl.value;
-  const val = field === 'password' ? raw : raw.trim();
+  const val = raw.trim();
   let msg = '';
   if(field === 'email'){
     if(!isValidEmail(val)) msg = 'Informe um e-mail válido.';
-  } else if(field === 'password'){
-    if(val.length < 8) msg = 'A senha precisa ter pelo menos 8 caracteres.';
   } else if(val.length < minLen){
     msg = `Preencha este campo (mín. ${minLen} caracteres).`;
   }
@@ -5436,9 +5611,8 @@ function validateProfField(field, minLen){
 function validateProfForm(){
   const okName = validateProfField('name', 3);
   const okEmail = validateProfField('email');
-  const okPwd = validateProfField('password');
   const okPrice = validateProfPrice();
-  const allOk = okName && okEmail && okPwd && okPrice;
+  const allOk = okName && okEmail && okPrice;
   const btn = document.getElementById('btn-prof-submit');
   if(btn) btn.disabled = !allOk;
   return allOk;
@@ -5449,16 +5623,16 @@ async function submitAddProf(e){
   if(!validateProfForm()) return;
   const name = document.getElementById('prof-name').value.trim();
   const email = document.getElementById('prof-email').value.trim();
-  const password = document.getElementById('prof-password').value;
   const roleEl = document.getElementById('prof-role');
   const role = roleEl ? roleEl.value : 'profissional';
-  const body = { name, email, password, role };
+  const body = { name, email, role };
   if(addProfPriceMode() === 'input'){
     const pr = parsePrice(document.getElementById('prof-price').value);
     if(!pr.ok){ validateProfForm(); return; }
     body.consultation_price = pr.value;   // número, 0 vale; colaborador nunca leva o campo
   }
   const btn = document.getElementById('btn-prof-submit');
+  let emailErrMsg = '';   // erro do servidor sobre o e-mail: reaplicado depois da revalidação local
   setFormAlert('add-prof-alert', '', '');
   btn.disabled = true;
   btn.textContent = 'Cadastrando...';
@@ -5472,13 +5646,15 @@ async function submitAddProf(e){
     if(!res.ok){
       const code = typeof data.code === 'string' ? data.code : '';
       const txt = PRICE_ADD_CODES.includes(code) ? priceCodeText(code, 'inclusao', data) : '';
-      setFormAlert('add-prof-alert', txt ? '⚠ ' + txt : (data.error || 'Não foi possível criar o profissional.'), 'error');
+      const inv = inviteErrorText(res, data, true);
+      if(code === 'email_em_uso' || code === 'email_invalido') emailErrMsg = '⚠ ' + inv;
+      setFormAlert('add-prof-alert', txt ? '⚠ ' + txt : '⚠ ' + (inv || data.error || 'Não foi possível criar o profissional.'), 'error');
       // Modo desatualizado (o servidor exigiu valor e o formulário não tinha o campo): relê o modo para o campo aparecer.
       if(code === 'valor_obrigatorio' && body.consultation_price === undefined) await loadProfessionalsFromServer();
       return;
     }
     await loadProfessionalsFromServer();
-    showToast(`✓ ${name} adicionado! Passe o e-mail de login e a senha combinada.`);
+    showToast(`✓ ${name} adicionado! Enviamos o convite para ${email} (o link vale 24 horas).`);
     hideAddProfForm();
   }catch(err){
     console.error('[submitAddProf] erro:', err);
@@ -5486,6 +5662,11 @@ async function submitAddProf(e){
   }finally{
     btn.textContent = 'Cadastrar profissional';
     validateProfForm();
+    if(emailErrMsg){
+      const errEl = document.getElementById('err-prof-email'), emailEl = document.getElementById('prof-email');
+      if(errEl) errEl.textContent = emailErrMsg;
+      if(emailEl) emailEl.classList.add('invalid');
+    }
   }
 }
 
@@ -6098,6 +6279,12 @@ function clientDetailHtml(c){
         <button class="btn btn-accent btn-sm" id="btn-client-detail-save-${id}" onclick="saveClient('${id}')">Salvar alterações</button>
       </div>
       <div style="border-top:1px solid var(--border);padding-top:16px">
+        <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Acesso do administrador</div>
+        <div id="access-alert-${apuEsc(id)}" class="form-alert" role="alert" style="display:none"></div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Use só se o administrador não conseguir entrar nem usar "Esqueci minha senha". A plataforma nunca vê nem define a senha.</div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-access-${apuEsc(id)}" onclick="sendAccessLink(${convJsArg(id)})">Enviar link de acesso ao administrador</button>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:16px">
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Profissionais contratados</div>
         <div id="client-franchise-view-${id}" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
           <div id="client-franchise-value-${id}" style="font-size:14px;color:var(--ink);font-weight:600">${c.contracted_professionals ?? '—'}</div>
@@ -6464,17 +6651,13 @@ function hideAddClientForm(){
 }
 
 function resetAddClientForm(){
-  ['name','displayName','adminName','adminEmail','adminPassword','professionalsCount'].forEach(f=>{
+  ['name','displayName','adminName','adminEmail','professionalsCount'].forEach(f=>{
     const el = document.getElementById('client-'+f);
     if(el) el.value = '';
     const err = document.getElementById('err-client-'+f);
     if(err) err.textContent = '';
     if(el) el.classList.remove('invalid');
   });
-  const pwd = document.getElementById('client-adminPassword');
-  if(pwd) pwd.type = 'password';
-  const toggleBtn = document.getElementById('client-adminPassword-toggle');
-  if(toggleBtn) toggleBtn.textContent = '👁';
   setFormAlert('add-client-alert', '', '');
   validateClientForm();
 }
@@ -6483,12 +6666,10 @@ function validateClientField(field, minLen){
   const inputEl = document.getElementById('client-'+field);
   if(!inputEl) return true;
   const raw = inputEl.value;
-  const val = field === 'adminPassword' ? raw : raw.trim();
+  const val = raw.trim();
   let msg = '';
   if(field === 'adminEmail'){
     if(!isValidEmail(val)) msg = 'Informe um e-mail válido.';
-  } else if(field === 'adminPassword'){
-    if(val.length < 8) msg = 'A senha precisa ter pelo menos 8 caracteres.';
   } else if(field === 'professionalsCount'){
     if(val.length > 0){
       const n = Number(val);
@@ -6508,9 +6689,8 @@ function validateClientForm(){
   const okDisplayName = validateClientField('displayName', 2);
   const okAdminName = validateClientField('adminName', 3);
   const okEmail = validateClientField('adminEmail');
-  const okPwd = validateClientField('adminPassword');
   const okProfessionalsCount = validateClientField('professionalsCount');
-  const allOk = okName && okDisplayName && okAdminName && okEmail && okPwd && okProfessionalsCount;
+  const allOk = okName && okDisplayName && okAdminName && okEmail && okProfessionalsCount;
   const btn = document.getElementById('btn-client-submit');
   if(btn) btn.disabled = !allOk;
   return allOk;
@@ -6523,7 +6703,6 @@ async function submitAddClient(e){
   const displayName = document.getElementById('client-displayName').value.trim();
   const adminName = document.getElementById('client-adminName').value.trim();
   const adminEmail = document.getElementById('client-adminEmail').value.trim();
-  const adminPassword = document.getElementById('client-adminPassword').value;
   const professionalsCountRaw = document.getElementById('client-professionalsCount').value.trim();
   const contractedProfessionals = professionalsCountRaw ? parseInt(professionalsCountRaw, 10) : 1;
   const btn = document.getElementById('btn-client-submit');
@@ -6534,15 +6713,15 @@ async function submitAddClient(e){
     const res = await apiFetch('/api/admin/clients', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ clientName: name, displayName, adminName, email: adminEmail, password: adminPassword, contracted_professionals: contractedProfessionals })
+      body: JSON.stringify({ clientName: name, displayName, adminName, email: adminEmail, contracted_professionals: contractedProfessionals })
     });
     const data = await res.json();
     if(!res.ok){
-      setFormAlert('add-client-alert', data.error || 'Não foi possível criar o cliente.', 'error');
+      setFormAlert('add-client-alert', '⚠ ' + (inviteErrorText(res, data, true) || data.error || 'Não foi possível criar o cliente.'), 'error');
       return;
     }
     await loadPlatformClientsFromServer();
-    showToast(`✓ ${name} cadastrado! Peça pro admin entrar com o e-mail e a senha combinada.`);
+    showToast(`✓ ${name} cadastrado! Enviamos o convite para ${adminEmail} (o link vale 24 horas).`);
     hideAddClientForm();
   }catch(err){
     console.error('[submitAddClient] erro:', err);
@@ -6648,15 +6827,7 @@ function selectCommercialCloseRequest(id){
           <div class="field-label">E-mail de login do administrador</div>
           <input class="field" id="comercial-email-${apuEsc(id)}" type="email" value="${apuEsc(r.contact_email||'')}" autocomplete="off" oninput="validateCommercialApproveForm(${convJsArg(id)})">
           <div class="field-error" id="err-comercial-email-${apuEsc(id)}"></div>
-        </div>
-        <div class="field-group">
-          <div class="field-label">Senha provisória</div>
-          <div class="password-wrap">
-            <input class="field" id="comercial-password-${apuEsc(id)}" type="password" autocomplete="new-password" oninput="validateCommercialApproveForm(${convJsArg(id)})">
-            <button type="button" class="password-toggle" id="comercial-password-toggle-${apuEsc(id)}" onclick="togglePwd(${convJsArg('comercial-password-' + id)}, this)" aria-label="Mostrar/ocultar senha">👁</button>
-          </div>
-          <div class="field-error" id="err-comercial-password-${apuEsc(id)}"></div>
-          <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="fillGeneratedPassword(${convJsArg(id)})">🎲 Gerar senha forte</button>
+          <div class="field-hint">Enviamos um convite por e-mail (o link vale 24 horas). O administrador cria a própria senha.</div>
         </div>
         <button type="button" class="btn btn-accent btn-sm" id="btn-comercial-approve-${apuEsc(id)}" disabled style="width:100%" onclick="approveCommercialClose(${convJsArg(id)})">Aprovar e criar cliente</button>
       </div>
@@ -6683,44 +6854,18 @@ function clearCommercialCloseDetail(){
 
 function validateCommercialApproveForm(id){
   const emailEl = document.getElementById(`comercial-email-${id}`);
-  const pwdEl = document.getElementById(`comercial-password-${id}`);
   const displayEl = document.getElementById(`comercial-display-${id}`);
-  if(!emailEl || !pwdEl || !displayEl) return false;
+  if(!emailEl || !displayEl) return false;
   const displayOk = displayEl.value.trim().length > 0;
   const email = emailEl.value.trim();
-  const pwd = pwdEl.value;
   const emailErr = document.getElementById(`err-comercial-email-${id}`);
-  const pwdErr = document.getElementById(`err-comercial-password-${id}`);
   const emailOk = isValidEmail(email);
-  const pwdOk = pwd.length >= 8;
   if(emailErr) emailErr.textContent = email.length > 0 && !emailOk ? 'Informe um e-mail válido.' : '';
-  if(pwdErr) pwdErr.textContent = pwd.length > 0 && !pwdOk ? 'A senha precisa ter pelo menos 8 caracteres.' : '';
   emailEl.classList.toggle('invalid', email.length > 0 && !emailOk);
-  pwdEl.classList.toggle('invalid', pwd.length > 0 && !pwdOk);
   const btn = document.getElementById(`btn-comercial-approve-${id}`);
-  const ok = emailOk && pwdOk && displayOk;
+  const ok = emailOk && displayOk;
   if(btn) btn.disabled = !ok;
   return ok;
-}
-
-// Gera uma senha aleatória forte (maiúsculas, minúsculas, números e símbolos,
-// sem caracteres ambíguos) via crypto.getRandomValues — pro admin de
-// plataforma não ter que inventar uma senha provisória na hora de aprovar.
-function generatePassword(length = 12){
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*';
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, b => chars[b % chars.length]).join('');
-}
-
-function fillGeneratedPassword(id){
-  const pwdEl = document.getElementById(`comercial-password-${id}`);
-  if(!pwdEl) return;
-  pwdEl.type = 'text';
-  const toggleBtn = document.getElementById(`comercial-password-toggle-${id}`);
-  if(toggleBtn) toggleBtn.textContent = '🙈';
-  pwdEl.value = generatePassword();
-  validateCommercialApproveForm(id);
 }
 
 async function approveCommercialClose(id){
@@ -6728,13 +6873,12 @@ async function approveCommercialClose(id){
   if(!r) return;
   if(!validateCommercialApproveForm(id)) return;
   const admin_email = document.getElementById(`comercial-email-${id}`).value.trim();
-  const admin_password = document.getElementById(`comercial-password-${id}`).value;
   const display_name = document.getElementById(`comercial-display-${id}`).value.trim();
   const btn = document.getElementById(`btn-comercial-approve-${id}`);
   setFormAlert(`comercial-detail-alert-${id}`, '', '');
   if(btn){ btn.disabled = true; btn.textContent = 'Aprovando...'; }
   try{
-    const approveBody = { decision:'aprovar', admin_email, admin_password, admin_name: r.contact_name };
+    const approveBody = { decision:'aprovar', admin_email, admin_name: r.contact_name };
     if(display_name !== (r.display_name || '').trim()) approveBody.display_name = display_name;
     const res = await apiFetch(`/api/admin/commercial-close-requests/${id}`, {
       method:'PATCH',
@@ -6743,13 +6887,13 @@ async function approveCommercialClose(id){
     });
     const data = await res.json().catch(()=>({}));
     if(!res.ok){
-      setFormAlert(`comercial-detail-alert-${id}`, data.error || 'Não foi possível aprovar o pedido.', 'error');
+      setFormAlert(`comercial-detail-alert-${id}`, '⚠ ' + (inviteErrorText(res, data, true) || data.error || 'Não foi possível aprovar o pedido.'), 'error');
       return;
     }
     commercialCloseRequests = commercialCloseRequests.filter(x=>x.id!==id);
     renderCommercialCloseList();
     clearCommercialCloseDetail();
-    showToast(`✓ ${r.business_name} aprovado! Peça pro admin entrar com o e-mail e a senha combinada.`);
+    showToast(`✓ ${r.business_name} aprovado! Enviamos o convite para ${admin_email} (o link vale 24 horas).`);
   }catch(err){
     console.error('[approveCommercialClose] erro:', err);
     setFormAlert(`comercial-detail-alert-${id}`, 'Não foi possível conectar ao servidor.', 'error');
