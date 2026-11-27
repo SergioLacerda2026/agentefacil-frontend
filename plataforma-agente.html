@@ -316,6 +316,10 @@ button.st-btn{cursor:pointer}
 .login-title span{color:var(--accent)}
 .login-sub{font-size:13px;color:var(--muted);text-align:center;margin-bottom:24px}
 .login-error{font-size:12px;color:var(--red);min-height:16px;margin:8px 0 0;text-align:center}
+/* Aviso neutro no login (ex.: senha salva, entre de novo): o texto diz tudo ("✓ ..."), a cor não carrega sentido */
+.login-note{font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:8px 0 0;text-align:left}
+/* Vazia: some da tela sem sair da árvore de acessibilidade (display:none tiraria o role="status" e o anúncio) */
+.login-note:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .auth-link{display:block;width:100%;min-height:44px;background:none;border:none;padding:0;color:var(--accent);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;cursor:pointer}.field:focus{border-color:var(--accent)}
 textarea.field{resize:vertical;min-height:80px}
 .toggle-row{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
@@ -563,6 +567,7 @@ label.field-label{display:block}
         <div class="field-label">Senha</div>
         <input class="field" type="password" id="login-password" placeholder="••••••••" autocomplete="current-password">
       </div>
+      <div class="login-note" id="login-note" role="status"></div>
       <div class="login-error" id="login-error"></div>
       <button class="btn btn-accent" id="login-btn" type="submit" style="width:100%;padding:11px;margin-top:6px">Entrar</button>
       <button class="auth-link" type="button" style="margin-top:6px" onclick="showAuthPane('forgot')">Esqueci minha senha</button>
@@ -647,7 +652,7 @@ label.field-label{display:block}
       <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5">Nos dias marcados, o atendimento começa com o horário das 8h às 18h. Você ajusta os horários depois, na sua ficha.</div>
     </div>
     <button class="btn btn-accent" id="cp-submit-btn" type="button" disabled style="width:100%;padding:11px;margin-top:6px" onclick="submitCompleteProfile()">Salvar e continuar</button>
-    <button class="btn btn-ghost btn-sm" type="button" style="width:100%;margin-top:10px" onclick="doLogout()">Sair</button>
+    <button class="btn btn-ghost btn-sm" type="button" style="width:100%;margin-top:10px" onclick="userLogout()">Sair</button>
   </div>
 </div>
 
@@ -690,7 +695,7 @@ label.field-label{display:block}
           <div id="current-user-role" style="font-size:11px;color:rgba(255,255,255,.45)">—</div>
         </div>
       </button>
-      <button onclick="doLogout()" title="Sair" class="sb-logout-btn">
+      <button onclick="userLogout()" title="Sair" class="sb-logout-btn">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       </button>
     </div>
@@ -1715,6 +1720,9 @@ async function checkPlatformAdmin(){
 let sessionExpiredHandled = false;
 
 function handleSessionExpired(){
+  // Troca de senha em andamento: o backend derruba a sessão antiga antes de devolver a nova. Um 401 agora
+  // (consulta de fundo, renovação, outra aba) fica anotado e só vale se a troca não trouxer sessão nova.
+  if(sessionSwapInFlight){ sessionExpiredDuringSwap = true; return; }
   if(sessionExpiredHandled) return;
   sessionExpiredHandled = true;
   doLogout();
@@ -1737,6 +1745,57 @@ const TOKEN_RETRY_MS = 30 * 1000;              // nova tentativa se a renovaçã
 let tokenRefreshTimer = null;
 let refreshPromise = null;                     // uma renovação por vez nesta aba
 let lastRefreshNetFailAt = 0;
+
+// ── TROCA DE SENHA: proteção da sessão enquanto a nova não chega ──
+// set-password e /password encerram as sessões antigas e devolvem uma sessão nova na resposta. Entre o envio e a
+// gravação da sessão nova: sem renovação automática, 401 anotado em vez de ir ao login, e a saída de outra aba
+// (chave apagada na storage SEM o sinal de "Sair") ignorada. Logo depois de gravar, se outra aba apagar a chave sem
+// o sinal (ela ainda tinha a sessão antiga e a viu cair), a sessão nova é regravada por alguns segundos.
+// "Sair" clicado pela pessoa (nesta aba ou em outra) grava antes o sinal LOGOUT_SIGNAL_KEY e vale SEMPRE: durante a
+// troca, esta aba sai na hora e a sessão nova que chegar não é gravada; depois da troca, a regravação é cancelada.
+const SESSION_SWAP_GRACE_MS = 10 * 1000;
+const LOGOUT_SIGNAL_KEY = 'agentefacil_logout';
+let sessionSwapInFlight = false;
+let sessionExpiredDuringSwap = false;
+let sessionLogoutDuringSwap = false;           // "Sair" clicado enquanto a troca estava no ar
+let sessionSwapRestore = null;                 // { access, refresh, until } logo depois de gravar a sessão nova
+
+function beginSessionSwap(){
+  sessionSwapInFlight = true;
+  sessionExpiredDuringSwap = false;
+  sessionLogoutDuringSwap = false;
+  sessionSwapRestore = null;
+  clearTimeout(tokenRefreshTimer);
+  tokenRefreshTimer = null;
+}
+// Devolve true se algum 401 foi anotado durante a troca (só importa quando a troca não trouxe sessão nova).
+function endSessionSwap(){
+  const expired = sessionExpiredDuringSwap;
+  sessionSwapInFlight = false;
+  sessionExpiredDuringSwap = false;
+  sessionLogoutDuringSwap = false;
+  return expired;
+}
+// "Sair" clicado pela pessoa. O sinal vai para a storage ANTES de apagar a sessão: as outras abas leem o sinal e
+// saem também, mesmo no meio ou logo depois de uma troca de senha. Uma sessão derrubada pelo servidor (401, outra
+// aba vendo a sessão antiga cair) apaga a chave sem este sinal.
+function userLogout(){
+  try{ localStorage.setItem(LOGOUT_SIGNAL_KEY, String(Date.now())); }catch(e){}
+  if(sessionSwapInFlight) sessionLogoutDuringSwap = true;
+  doLogout();
+}
+function saveSwappedSession(access, refresh){
+  endSessionSwap();
+  saveSession(access, refresh || null);
+  sessionSwapRestore = { access, refresh: refresh || null, until: Date.now() + SESSION_SWAP_GRACE_MS };
+}
+// Lê a resposta 200 de set-password e /password: { access, refresh } ou null (senha trocada, mas é preciso entrar de novo).
+function swappedSessionFrom(data){
+  if(!data || data.relogin_required === true) return null;
+  const s = data.session;
+  if(!s || typeof s.access_token !== 'string' || !s.access_token) return null;
+  return { access: s.access_token, refresh: typeof s.refresh_token === 'string' && s.refresh_token ? s.refresh_token : null };
+}
 
 function jwtPayload(token){
   try{
@@ -1787,6 +1846,7 @@ function adoptNewerStoredToken(){
 // 'ok' | 'invalid' (refresh token recusado ou ausente) | 'network' (sem rede / servidor instável)
 async function refreshOnce(){
   if(adoptNewerStoredToken()) return 'ok';
+  const base = authToken;
   const rt = localStorage.getItem(AUTH_REFRESH_KEY);
   if(!rt) return 'invalid';
   let res;
@@ -1803,6 +1863,8 @@ async function refreshOnce(){
   if(res.ok){
     const data = await res.json().catch(() => null);
     if(data && data.access_token){
+      // A sessão mudou enquanto esta renovação estava no ar (troca de senha gravou a nova): não a sobrescreve.
+      if(sessionSwapInFlight || authToken !== base) return 'ok';
       saveSession(data.access_token, data.refresh_token || undefined);
       return 'ok';
     }
@@ -1859,7 +1921,7 @@ function scheduleTokenRefresh(delayMs){
 
 async function tokenRefreshTick(){
   tokenRefreshTimer = null;
-  if(!authToken) return;
+  if(!authToken || sessionSwapInFlight) return;   // na troca de senha, quem reagenda é saveSession com a sessão nova
   const r = await refreshSession();
   if(r === 'ok') return;                    // saveSession/adopt já reagendou
   if(r === 'invalid'){ handleSessionExpired(); return; }
@@ -1878,13 +1940,27 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden) token
 window.addEventListener('online', tokenCheckNow);
 // Outra aba renovou (token novo na storage) ou saiu (token removido).
 window.addEventListener('storage', ev => {
+  if(ev.key === LOGOUT_SIGNAL_KEY){
+    if(!ev.newValue) return;
+    // "Sair" em outra aba: vale sempre. Cancela a regravação e, se a troca estiver no ar, a sessão nova não é gravada.
+    sessionSwapRestore = null;
+    if(sessionSwapInFlight) sessionLogoutDuringSwap = true;
+    if(authToken || sessionSwapInFlight) doLogout();
+    return;
+  }
   if(ev.key !== 'agentefacil_token') return;
-  if(!ev.newValue){ if(authToken) doLogout(); return; }
+  if(sessionSwapInFlight) return;               // troca de senha no ar: a sessão nova vem na resposta
+  if(!ev.newValue){
+    const g = sessionSwapRestore;
+    if(g && Date.now() < g.until && authToken === g.access){ saveSession(g.access, g.refresh); return; }
+    if(authToken) doLogout();
+    return;
+  }
   if(authToken && ev.newValue !== authToken) adoptNewerStoredToken();
 });
 
 async function ensureFreshToken(){
-  if(!authToken) return;
+  if(!authToken || sessionSwapInFlight) return;
   const exp = jwtExpMs(authToken);
   if(!exp || exp - Date.now() > TOKEN_NEAR_EXPIRY_MS) return;
   if(Date.now() - lastRefreshNetFailAt < 15000) return;
@@ -1931,15 +2007,15 @@ async function apiFetchCore(path, options = {}) {
   });
   const used = authToken;
   let res = await send();
-  if(res.status === 401 && await tokenLooksExpired(res, used)){
-    if(authToken !== used){
-      res = await send();                      // outra chamada/aba já renovou
-    }else{
-      const r = await refreshSession();
-      if(r === 'ok') res = await send();
-      else if(r === 'invalid'){ if(!skipAuthGuard) handleSessionExpired(); return res; }
-      else return res;
-    }
+  const sameUser = authToken && authToken !== used && jwtSub(authToken) && jwtSub(authToken) === jwtSub(used);
+  if(res.status === 401 && sameUser){
+    res = await send();                        // a sessão do MESMO usuário mudou durante a chamada (renovação, outra aba, troca de senha)
+  }else if(res.status === 401 && await tokenLooksExpired(res, used)){
+    if(sessionSwapInFlight){ if(!skipAuthGuard) handleSessionExpired(); return res; }   // anotado; sem renovar a sessão antiga
+    const r = await refreshSession();
+    if(r === 'ok') res = await send();
+    else if(r === 'invalid'){ if(!skipAuthGuard) handleSessionExpired(); return res; }
+    else return res;
   }
   if(res.status === 401 && !skipAuthGuard) handleSessionExpired();
   return res;
@@ -2047,6 +2123,7 @@ async function doLogin(){
   const errEl = document.getElementById('login-error');
   const btn = document.getElementById('login-btn');
   errEl.textContent = '';
+  showLoginNote('');
 
   if(!email || !password){
     errEl.textContent = 'Preencha e-mail e senha.';
@@ -2085,9 +2162,17 @@ async function doLogin(){
   }
 }
 
+// Aviso neutro no login (role="status"): sempre começa com "✓ "; texto vazio esconde (.login-note:empty).
+function showLoginNote(text){
+  const el = document.getElementById('login-note');
+  if(el) el.textContent = text ? '✓ ' + text : '';
+}
+
 function doLogout(){
   authToken = null;
   currentUser = null;
+  sessionSwapRestore = null;
+  showLoginNote('');
   clearStoredSession();
   resetTenantState();
   document.getElementById('login-screen').style.display = 'flex';
@@ -2108,8 +2193,8 @@ function doLogout(){
 
 // ── SENHA: "Esqueci minha senha" e link do e-mail (convite / recuperação) ──
 // O link do e-mail chega com a sessão no fragmento da URL (#access_token=...&type=invite|recovery).
-// Os tokens do link ficam SÓ nestas variáveis (nunca em localStorage, DOM, console ou texto de erro) até a
-// senha ser definida; só então viram a sessão do painel (saveSession). A senha digitada fica só no campo.
+// Os tokens do link ficam SÓ nestas variáveis (nunca em localStorage, DOM, console ou texto de erro) e só servem
+// para chamar set-password; a sessão do painel é a que o backend devolve na resposta. A senha digitada fica só no campo.
 let authLinkToken = null;
 let authLinkRefresh = null;
 const AUTH_TXT = {
@@ -2124,6 +2209,7 @@ const AUTH_TXT = {
   fraca: 'Esta senha é muito comum ou fácil de adivinhar. Escolha outra, misturando letras, números ou símbolos.',
   diferentes: 'As duas senhas precisam ser iguais.',
   naoAlterada: 'Não foi possível alterar a senha agora. Tente novamente em instantes.',
+  salvaEntre: 'Senha salva. Entre com seu e-mail e a nova senha.',
   forgotOk: 'Se este e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Verifique também a caixa de spam. O link vale 24 horas e só pode ser usado uma vez.',
 };
 const PWD_MIN_LEN = 10;
@@ -2296,6 +2382,9 @@ async function doSetPassword(e){
   btn.disabled = true;
   btn.textContent = 'Salvando...';
   let done = false;
+  let fresh = null;
+  // Uma sessão do painel guardada neste navegador (ou em outra aba) cai quando a senha é trocada: segura o logout até a resposta.
+  beginSessionSwap();
   try{
     // fetch direto (não apiFetch): quem manda é o token do LINK, não a sessão guardada.
     const res = await fetch(`${BACKEND_URL}/api/account/set-password`, {
@@ -2313,34 +2402,46 @@ async function doSetPassword(e){
       else if(code === 'senha_fraca') msg = AUTH_TXT.fraca;
       else if(code === 'senha_nao_alterada' || res.status === 502) msg = AUTH_TXT.naoAlterada;
       else if(res.status === 429 || code === 'muitas_tentativas') msg = AUTH_TXT.muitas;
+      else if(res.status === 503 || code === 'verificacao_indisponivel') msg = AUTH_TXT.generico;
       else if(code === 'dados_invalidos') msg = 'Informe a nova senha.';
       setFormAlert('sp-alert', '⚠ ' + msg, 'error');
       return;
     }
+    // 200: a senha JÁ foi trocada. Com session, entra direto; com relogin_required (ou sessão ilegível), vai ao login.
+    fresh = swappedSessionFrom(data);
     done = true;
   }catch(err){
     console.error('[doSetPassword] erro de rede');
     setFormAlert('sp-alert', '⚠ ' + AUTH_TXT.semRede, 'error');
     return;
   }finally{
+    // Sem sessão nova gravada: encerra a proteção. Um 401 anotado da sessão guardada não derruba a tela de senha;
+    // ela é conferida de novo ao sair desta tela (checkExistingSession).
+    if(!fresh) endSessionSwap();
     setPwdInFlight = false;
     btn.textContent = 'Salvar senha';
     if(!done) validateSetPwd();
   }
-  // Senha definida: a sessão do link vira a sessão do painel (entra direto, sem digitar a senha de novo).
-  const access = authLinkToken, refresh = authLinkRefresh;
   authLinkToken = null; authLinkRefresh = null;
   pwdEl.value = ''; document.getElementById('sp-confirm').value = '';
-  resetTenantState();
-  saveSession(access, refresh);
-  await loadCurrentUser();
   document.getElementById('auth-screen').style.display = 'none';
-  if(!currentUser){
-    doLogout();
-    document.getElementById('login-error').textContent = 'Senha criada. Entre com seu e-mail e a nova senha.';
-    return;
-  }
+  // Sem sessão nova, ou "Sair" clicado (aqui ou em outra aba) enquanto a troca estava no ar: a senha vale, mas não entra.
+  if(!fresh || sessionLogoutDuringSwap){ endSessionSwap(); goToLoginPasswordSaved(); return; }
+  resetTenantState();
+  saveSwappedSession(fresh.access, fresh.refresh);
+  await loadCurrentUser();
+  if(!authToken) return;                       // "Sair" enquanto o usuário carregava: fica no login
+  if(!currentUser){ goToLoginPasswordSaved(); return; }
   afterLoginSuccess();
+}
+
+// A senha foi trocada, mas esta aba não ficou com sessão (relogin_required, ou o usuário não carregou):
+// sai e mostra o aviso neutro no login. Nunca na caixa de erro.
+function goToLoginPasswordSaved(){
+  doLogout();
+  const errEl = document.getElementById('login-error');
+  if(errEl) errEl.textContent = '';
+  showLoginNote(AUTH_TXT.salvaEntre);
 }
 
 // ── MINHA CONTA: trocar a própria senha (POST /api/account/password) ──
@@ -2351,9 +2452,7 @@ const ACC_TXT = {
   igual: 'A nova senha precisa ser diferente da atual.',
   preencha: 'Preencha a senha atual e a nova senha.',
   verificacao: 'Não foi possível conferir a senha atual agora. Tente novamente em instantes.',
-  ok: '✓ Senha alterada.',
-  okOutros: '✓ Senha alterada. O acesso em outros aparelhos foi encerrado.',
-  avisoOutros: '⚠ Senha alterada, mas não conseguimos encerrar o acesso em outros aparelhos. Se você não reconhece algum acesso, troque a senha de novo.',
+  ok: '✓ Senha alterada. O acesso em outros aparelhos foi encerrado.',
 };
 let accInFlight = false;
 
@@ -2425,7 +2524,11 @@ async function submitChangePassword(e){
   accInFlight = true;
   btn.disabled = true;
   btn.textContent = 'Trocando...';
+  let swapping = false;
   try{
+    await ensureFreshToken();                  // renova antes; durante a troca a sessão antiga não é renovada
+    beginSessionSwap();
+    swapping = true;
     const res = await apiFetch('/api/account/password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2433,11 +2536,22 @@ async function submitChangePassword(e){
     });
     const data = await res.json().catch(() => ({}));
     if(res.ok){
+      // 200: a senha JÁ foi trocada. Com session, grava e continua logado; sem ela, vai ao login com aviso neutro.
       accClearFields();
-      if(data.other_sessions_ended === false) setFormAlert('acc-alert', ACC_TXT.avisoOutros, 'info');
-      else setFormAlert('acc-alert', data.other_sessions_ended === true ? ACC_TXT.okOutros : ACC_TXT.ok, 'success');
+      const fresh = swappedSessionFrom(data);
+      swapping = false;
+      // "Sair" clicado durante a troca: a aba já saiu (doLogout); a sessão nova não é gravada, só o aviso no login.
+      if(sessionLogoutDuringSwap){ endSessionSwap(); showLoginNote(AUTH_TXT.salvaEntre); return; }
+      if(!fresh){ endSessionSwap(); goToLoginPasswordSaved(); return; }
+      saveSwappedSession(fresh.access, fresh.refresh);
+      setFormAlert('acc-alert', ACC_TXT.ok, 'success');
       return;
     }
+    // Erro: a senha não mudou e a sessão antiga continua; um 401 anotado durante a chamada vale agora.
+    swapping = false;
+    if(sessionLogoutDuringSwap){ endSessionSwap(); return; }   // "Sair" durante a troca: já está no login
+    if(endSessionSwap()){ handleSessionExpired(); return; }
+    scheduleTokenRefresh();
     const code = typeof data.code === 'string' ? data.code : '';
     if(code === 'senha_atual_incorreta'){
       curEl.value = '';
@@ -2468,6 +2582,19 @@ async function submitChangePassword(e){
     console.error('[submitChangePassword] erro de rede');
     setFormAlert('acc-alert', '⚠ ' + AUTH_TXT.semRede, 'error');
   }finally{
+    // Sem resposta (rede): não dá para saber se a senha mudou. Encerra a proteção; se um 401 foi anotado, vai ao login
+    // como sessão expirada. Se não, reagenda a renovação e confere a sessão agora com uma consulta: se o backend a
+    // derrubou, o 401 leva ao login; se continuar sem rede, nada muda e a próxima chamada confere de novo.
+    if(swapping){
+      const saiu = sessionLogoutDuringSwap;
+      const expired = endSessionSwap();
+      if(saiu){ /* "Sair" durante a troca: já está no login */ }
+      else if(expired) handleSessionExpired();
+      else{
+        scheduleTokenRefresh();
+        apiFetch('/api/professionals/me', { quiet: true }).catch(() => {});
+      }
+    }
     accInFlight = false;
     btn.textContent = 'Trocar senha';
     // sem validateAccForm(): ele apagaria a mensagem de erro do servidor que acabou de ser mostrada
@@ -7876,7 +8003,7 @@ const NOTIF_SOURCES = [
   },
   {
     // 'link': aviso de que há pedidos parados, sem decisão embutida no dropdown
-    // (o formulário de aprovação pede e-mail + senha — não cabe numa linha
+    // (o formulário de aprovação pede e-mail e nome de exibição do administrador — não cabe numa linha
     // compacta do sino). Um botão só leva pra tela dedicada (setTab('comercial')).
     id: 'commercialClose',
     icon: 'briefcase', color: '#1D4ED8', time: it => it.requested_at || it.paid_at,
