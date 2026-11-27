@@ -2439,6 +2439,12 @@ async function doSetPassword(e){
 // sai e mostra o aviso neutro no login. Nunca na caixa de erro.
 function goToLoginPasswordSaved(){
   doLogout();
+  showPasswordSavedNote();
+}
+// A nota "senha salva" substitui qualquer erro que tenha sobrado no login: neste ponto a senha foi trocada e a saída
+// é esperada, então um "Sua sessão expirou" antigo estaria errado. Fica fora do doLogout de propósito: o doLogin e o
+// handleSessionExpired escrevem o erro antes ou depois de chamar doLogout, e esse erro precisa continuar.
+function showPasswordSavedNote(){
   const errEl = document.getElementById('login-error');
   if(errEl) errEl.textContent = '';
   showLoginNote(AUTH_TXT.salvaEntre);
@@ -2541,7 +2547,7 @@ async function submitChangePassword(e){
       const fresh = swappedSessionFrom(data);
       swapping = false;
       // "Sair" clicado durante a troca: a aba já saiu (doLogout); a sessão nova não é gravada, só o aviso no login.
-      if(sessionLogoutDuringSwap){ endSessionSwap(); showLoginNote(AUTH_TXT.salvaEntre); return; }
+      if(sessionLogoutDuringSwap){ endSessionSwap(); showPasswordSavedNote(); return; }
       if(!fresh){ endSessionSwap(); goToLoginPasswordSaved(); return; }
       saveSwappedSession(fresh.access, fresh.refresh);
       setFormAlert('acc-alert', ACC_TXT.ok, 'success');
