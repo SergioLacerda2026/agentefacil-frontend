@@ -1556,6 +1556,12 @@ label.field-label{display:block}
               <div class="field-error" id="err-price-setup_fee"></div>
             </div>
             <div class="field-group">
+              <div class="field-label">Prazo de desistência (dias)</div>
+              <input class="field" id="price-refund_window_days" type="number" step="1" min="0" max="30" oninput="validatePricingForm()">
+              <div class="field-error" id="err-price-refund_window_days"></div>
+              <div class="field-hint">De 0 a 30. O cliente pede por e-mail dentro desse prazo, contado do pagamento; devolvemos só a mensalidade em até mais 2 dias. A implantação não é devolvida. Vale para fechamentos novos.</div>
+            </div>
+            <div class="field-group">
               <div class="field-label">Custo interno por mensagem (R$) <span style="color:var(--light);font-weight:400">— uso interno, cálculo de margem</span></div>
               <input class="field" id="price-message_cost_internal" type="number" step="0.0001" min="0" oninput="validatePricingForm()">
               <div class="field-error" id="err-price-message_cost_internal"></div>
@@ -5814,8 +5820,13 @@ async function loadAdditionalProfPricing(){
       return;
     }
     const data = await res.json();
-    const price = data.additional_professional_price;
-    if(typeof price === 'number'){
+    // Preço que ESTE cliente paga (client_additional_professional_price); o campo antigo é o geral.
+    const price = typeof data.client_additional_professional_price === 'number'
+      ? data.client_additional_professional_price
+      : data.additional_professional_price;
+    if(data.additional_professional_is_free === true || price === 0){
+      textEl.textContent = 'Profissionais adicionais não têm custo adicional na mensalidade. Fale com o suporte para adicionar.';
+    }else if(typeof price === 'number'){
       const formatted = price.toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
       textEl.textContent = `Profissionais adicionais têm custo de ${formatted}/mês. Fale com o suporte para adicionar.`;
     }else{
@@ -6355,6 +6366,7 @@ function renderClientsList(){
       </div>
       <div class="client-row-badges" style="display:flex;align-items:center;gap:8px">
         ${waAdminBadgeHtml(c.id)}
+        ${c.desistencia_at ? `<span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--ink);border:1px solid var(--border)">⛔ Desistiu em ${fmtBillDate(c.desistencia_at)}</span>` : ''}
         <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:${c.active?'var(--green-l)':'var(--bg)'};color:${c.active?'var(--green)':'var(--muted)'}">${c.active?'Ativo':'Inativo'}</span>
         <span style="font-size:11px;color:var(--light)">${open?'▾':'→'}</span>
       </div>
@@ -6535,18 +6547,15 @@ function financialBodyHtml(id){
     const previsto = typeof imp.amount === 'number'
       ? `${fmtBRL(imp.amount)}${imp.status === 'pago' ? ` · pago ${fmtBillDate(imp.paid_at)}` : ' · pagamento pendente'}`
       : '—';
-    let realizado;
-    if(imp.status === 'pago' && imp.dentro_da_carencia === true){
-      realizado = imp.grace_days ? `Em carência (${imp.grace_days} dias)` : 'Em carência';
-    }else if(imp.status === 'pago'){
-      realizado = `${fmtBRL(imp.amount)} · vigente desde ${fmtBillDate(imp.realizada_em)}`;
-    }else{
-      realizado = '—';
-    }
+    // Sem carência: a implantação não é devolvida; parcelamento só aparece em clientes antigos.
+    const realizado = imp.status === 'pago'
+      ? `${fmtMoney(imp.amount)} · vigente desde ${fmtBillDate(imp.realizada_em || imp.paid_at)}`
+      : '—';
     const titulo = imp.installment_total > 1
       ? `Implantação — parcela ${imp.installment_number}/${imp.installment_total}`
       : 'Implantação';
-    return section(titulo, row('Previsto', previsto) + row('Realizado', realizado));
+    const devolvido = Number(imp.refunded_amount) > 0 ? row('Devolvido', `↩ ${fmtMoney(imp.refunded_amount)}`) : '';
+    return section(titulo, row('Previsto', previsto) + row('Realizado', realizado) + devolvido);
   };
   const secImplantacao = parcelas.length
     ? parcelas.map(secParcela).join('')
@@ -6568,7 +6577,7 @@ function financialBodyHtml(id){
     const prevData = mens.prorated ? fmtBillDate(imp.paid_at) : fmtBillDate(mens.reference_month);
     const mPrevisto = `${fmtBRL(mens.amount)} · esperada ${prevData}`;
     const mRealizado = mens.status === 'pago' ? `${fmtBRL(mens.amount)} · paga ${fmtBillDate(mens.paid_at)}` : '—';
-    secMensalidade = section('Mensalidade (mês atual)', row('Previsto', mPrevisto) + row('Realizado', mRealizado));
+    secMensalidade = section('Mensalidade (mês atual)', row('Previsto', mPrevisto) + row('Realizado', mRealizado) + billEntryRefundRows(mens, row));
   }
 
   // 3. Excedente — só o lançamento do mês corrente; sem lançamento = previsto 0.
@@ -6596,7 +6605,60 @@ function financialBodyHtml(id){
     ? section('Notas fiscais', row('Notas fiscais pendentes de dados fiscais', `${notasPend}`))
     : '';
 
-  return topo + secImplantacao + secMensalidade + secExcedente + secAgendamento + secNotas;
+  return topo + billDesistenciaHtml(id, b, section, row) + secImplantacao + secMensalidade + secExcedente + secAgendamento + secNotas;
+}
+
+// Linhas de devolução e nota de um lançamento (entries[]).
+function billEntryRefundRows(e, row){
+  let out = '';
+  if(Number(e.refunded_amount) > 0) out += row('Devolvido', `↩ ${fmtMoney(e.refunded_amount)}`);
+  if(e.nfse_status) out += row('Nota fiscal', nfseStatusText(e.nfse_status));
+  return out;
+}
+
+// Estados da NFS-e (client_billing_entries.nfse_status), sempre com texto.
+const NFSE_STATUS_TEXT = {
+  agendada: '🗓 Nota agendada',
+  nota_emitida: '✓ Nota emitida',
+  cancelada: '✗ Nota cancelada',
+  erro: '⚠ Erro ao emitir a nota',
+  aguardando_dados_fiscais: '⏳ Aguardando dados fiscais',
+  nao_emitida_estorno: '↩ Sem nota (valor devolvido)',
+};
+function nfseStatusText(s){ return NFSE_STATUS_TEXT[s] || '❓ Situação da nota não reconhecida'; }
+
+// Revisão pedida pelo backend (refund_review): sempre com ícone e texto, nunca só cor.
+function refundReviewHtml(txt){
+  if(!txt) return '';
+  return `<div class="form-alert info" role="note" style="margin:8px 0 0">⚠ <strong>Revisar:</strong> ${apuEsc(txt)}</div>`;
+}
+
+// Seção "Desistência e devolução" da cobrança: desistência, 1ª mensalidade, total devolvido e o fechamento.
+function billDesistenciaHtml(clientId, b, section, row){
+  const resumo = b.resumo || {};
+  const pm = resumo.primeira_mensalidade || null;
+  const fc = b.fechamento_comercial || null;
+  const c = platformClients.find(x => x.id === clientId) || {};
+  const desist = b.desistencia_at || c.desistencia_at || null;
+  const totalEst = Number(resumo.mensalidades && resumo.mensalidades.total_estornado) || 0;
+  if(!pm && !fc && !desist && !totalEst) return '';
+  let rows = '';
+  if(desist) rows += row('Desistência', `⛔ Desistiu em ${fmtBillDate(desist)}`);
+  if(pm){
+    rows += row('1ª mensalidade', fmtMoney(pm.amount));
+    if(pm.prazo_desistencia_dias != null) rows += row('Prazo de desistência', `${apuEsc(pm.prazo_desistencia_dias)} dias`);
+    if(Number(pm.refunded_amount) > 0) rows += row('Devolvido da 1ª mensalidade', `↩ ${fmtMoney(pm.refunded_amount)} em ${fmtBillDate(pm.refunded_at)}`);
+  }
+  if(totalEst > 0) rows += row('Total devolvido em mensalidades', `↩ ${fmtMoney(totalEst)}`);
+  if(fc){
+    rows += row('Fechamento comercial', `${fechamentoStatusText(fc.status)} · pago ${fmtBillDate(fc.paid_at)}`);
+    if(Number(fc.refunded_amount) > 0){
+      rows += row('Estorno do fechamento', `↩ ${fmtMoney(fc.refunded_amount)} em ${fmtBillDate(fc.refunded_at)}`
+        + (fc.refund_completed_at ? ` · ✓ concluído ${fmtBillDate(fc.refund_completed_at)}` : ' · ⏳ não concluído'));
+    }
+  }
+  const tail = (fc ? refundReviewHtml(fc.refund_review) : '') + (fc && fc.id ? refundEntryHtml(fc.id, { clientId }) : '');
+  return section('Desistência e devolução', rows + tail);
 }
 
 async function loadClientBilling(id){
@@ -6898,6 +6960,7 @@ function renderCommercialCloseList(){
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:600;color:var(--ink)">${apuEsc(r.business_name||'—')}</div>
         <div style="font-size:12px;color:var(--muted);margin-top:2px">${apuEsc(r.contact_name||'—')} · ${apuEsc(r.lead_source||'—')}</div>
+        ${commercialRefundBadgesHtml(r)}
       </div>
       <div style="display:flex;align-items:center;gap:8px">
         <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--muted);border:1px solid var(--border)">${r.paid_at ? new Date(r.paid_at).toLocaleDateString('pt-BR') : '—'}</span>
@@ -6948,6 +7011,13 @@ function selectCommercialCloseRequest(id){
       </div>` : ''}
       <div style="font-size:11px;color:var(--light)">Pedido criado em ${notifFmtDate(r.requested_at) || '—'}</div>
 
+      ${commercialRefundSectionHtml(r)}
+
+      ${r.aprovacao_bloqueada ? `
+      <div style="border-top:1px solid var(--border);padding-top:16px">
+        <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:10px">⛔ Aprovação bloqueada</div>
+        <div class="form-alert info" role="note" style="margin-bottom:0">${apuEsc(r.aprovacao_bloqueada_motivo || 'Este pedido não pode ser aprovado agora.')}</div>
+      </div>` : `
       <div style="border-top:1px solid var(--border);padding-top:16px">
         <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:10px">✅ Aprovar</div>
         <div class="field-group">
@@ -6963,7 +7033,7 @@ function selectCommercialCloseRequest(id){
           <div class="field-hint">Enviamos um convite por e-mail (o link vale 24 horas). O administrador cria a própria senha.</div>
         </div>
         <button type="button" class="btn btn-accent btn-sm" id="btn-comercial-approve-${apuEsc(id)}" disabled style="width:100%" onclick="approveCommercialClose(${convJsArg(id)})">Aprovar e criar cliente</button>
-      </div>
+      </div>`}
 
       <div style="border-top:1px solid var(--border);padding-top:16px">
         <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:10px">🚫 Rejeitar</div>
@@ -7003,8 +7073,8 @@ function validateCommercialApproveForm(id){
 
 async function approveCommercialClose(id){
   const r = commercialCloseRequests.find(x=>x.id===id);
-  if(!r) return;
-  if(!validateCommercialApproveForm(id)) return;
+  if(!r || r.aprovacao_bloqueada) return;   // bloqueada: os campos de aprovação nem existem
+  if(!validateCommercialApproveForm(id)) return;   // e a validação devolve false sem eles
   const admin_email = document.getElementById(`comercial-email-${id}`).value.trim();
   const display_name = document.getElementById(`comercial-display-${id}`).value.trim();
   const btn = document.getElementById(`btn-comercial-approve-${id}`);
@@ -7019,6 +7089,18 @@ async function approveCommercialClose(id){
       body: JSON.stringify(approveBody)
     });
     const data = await res.json().catch(()=>({}));
+    if(res.status === 409 && (data.code === 'pedido_estornado' || data.code === 'estorno_em_andamento')){
+      // A mensalidade foi (ou está sendo) devolvida: relê a fila para o bloqueio aparecer e mantém o motivo à vista.
+      const msg = '⚠ ' + (data.error || 'Este pedido tem devolução registrada e não pode ser aprovado.');
+      await loadCommercialCloseRequestsFromServer();
+      if(commercialCloseRequests.some(x => x.id === id)){
+        selectCommercialCloseRequest(id);
+        setFormAlert(`comercial-detail-alert-${id}`, msg, 'error');
+      }else{
+        commercialDetailGone(msg);
+      }
+      return;
+    }
     if(!res.ok){
       setFormAlert(`comercial-detail-alert-${id}`, '⚠ ' + (inviteErrorText(res, data, true) || data.error || 'Não foi possível aprovar o pedido.'), 'error');
       return;
@@ -7068,9 +7150,405 @@ async function rejectCommercialClose(id){
   }
 }
 
+// ── DESISTÊNCIA: "DEVOLVER MENSALIDADE" (platform admin, /api/admin/commercial-close-requests/:id/refund) ──
+// Regra: o cliente pede por e-mail até N dias do pagamento; devolvemos só a mensalidade em até mais 2 dias;
+// a implantação não é devolvida. O sistema calcula o valor, o admin confirma. O mesmo bloco aparece na fila
+// de fechamento e na cobrança do cliente já aprovado (fechamento_comercial.id). Estado por pedido em
+// refundState, para o bloco sobreviver aos redesenhos da fila e da cobrança. Todo estado tem texto ou ícone.
+const refundState = {};   // closeId → { open, loading, busy, view, msg:{kind,text}, ctx:{fila, clientId} }
+
+const REFUND_CMD_TEXT = {
+  em_andamento: '⏳ Em andamento',
+  solicitado:   '📨 Solicitado ao Asaas',
+  falhou:       '✗ Falhou',
+  incerto:      '❓ Resultado incerto',
+  negado:       '⛔ Negado pelo Asaas',
+  encerrado:    '■ Encerrado sem devolução',
+  concluido:    '✓ Concluído',
+};
+function refundCmdText(s){ return REFUND_CMD_TEXT[s] || '❓ Situação não reconhecida'; }
+
+// Status do estorno no Asaas (refund_command_asaas_status), em português; nunca o código cru.
+const ASAAS_REFUND_TEXT = {
+  PENDING:            '⏳ Em processamento no Asaas',
+  REFUND_REQUESTED:   '📨 Pedido ao Asaas',
+  REFUND_IN_PROGRESS: '⏳ Em processamento no Asaas',
+  DONE:               '✓ Concluído no Asaas',
+  CANCELLED:          '✗ Cancelado no Asaas (nada devolvido)',
+  REFUND_DENIED:      '⛔ Negado pelo Asaas (nada devolvido)',
+  AWAITING_CRITICAL_ACTION_AUTHORIZATION:   '⏸ Esperando autorização na conta Asaas',
+  AWAITING_CUSTOMER_EXTERNAL_AUTHORIZATION: '⏸ Esperando autorização externa no Asaas',
+};
+function asaasRefundText(s){ return s ? (ASAAS_REFUND_TEXT[String(s).toUpperCase()] || '❓ Situação não reconhecida no Asaas') : '—'; }
+
+// Status do fechamento comercial, em português.
+const FECHAMENTO_STATUS_TEXT = {
+  aguardando_pagamento:      '⏳ Aguardando pagamento',
+  pago_aguardando_aprovacao: '⏳ Pago, aguardando aprovação',
+  aprovado:                  '✓ Aprovado',
+  rejeitado:                 '✗ Rejeitado',
+  cancelado:                 '■ Cancelado',
+  expirado:                  '⌛ Expirado',
+};
+function fechamentoStatusText(s){ return s ? (FECHAMENTO_STATUS_TEXT[s] || '❓ Situação não reconhecida') : '—'; }
+
+// Dinheiro que pode vir null/vazio: "—" (nunca NaN, "null" nem um R$ 0,00 inventado).
+function fmtMoney(v){
+  if(v === null || v === undefined || v === '') return '—';
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toLocaleString('pt-BR', { style:'currency', currency:'BRL' }) : '—';
+}
+
+const REFUND_SYNC_MSG = {
+  concluido:        ['success', '✓ O Asaas confirmou a devolução.'],
+  em_processamento: ['info',    '⏳ O Asaas ainda está processando a devolução.'],
+  falhou:           ['error',   '✗ O Asaas informou que a devolução falhou.'],
+  negado:           ['error',   '⛔ O Asaas negou a devolução.'],
+  nada_no_asaas:    ['info',    '❓ Nenhuma devolução desta cobrança foi encontrada no Asaas.'],
+  indefinido:       ['info',    '❓ Não foi possível definir a situação no Asaas. Tente conferir de novo em alguns minutos.'],
+  sem_pendencia:    ['info',    'ℹ Não há devolução pendente para conferir.'],
+};
+
+// Data e hora (timestamps); datas puras (AAAA-MM-DD) vão por fmtBillDate.
+function fmtRefundDT(v){
+  if(!v) return '—';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtBillDate(v);
+  const d = new Date(v);
+  return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+
+// Selos da linha da fila: aceite, bloqueio, devolução e revisão (texto + ícone, cor neutra).
+function commercialRefundBadgesHtml(r){
+  const tag = t => `<span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:8px;background:var(--bg);color:var(--ink);border:1px solid var(--border)">${t}</span>`;
+  const out = [];
+  out.push(r.refund_terms_accepted_at ? tag('✓ Termos aceitos') : tag('— Sem aceite registrado'));
+  if(r.aprovacao_bloqueada) out.push(tag('⛔ Aprovação bloqueada'));
+  if(r.refund_command_status) out.push(tag('↩ ' + refundCmdText(r.refund_command_status)));
+  else if(Number(r.refunded_amount) > 0) out.push(tag('↩ Mensalidade devolvida'));
+  if(r.refund_review) out.push(tag('⚠ Revisar'));
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${out.join('')}</div>`;
+}
+
+// Seção "Desistência e devolução" no detalhe do pedido da fila.
+function commercialRefundSectionHtml(r){
+  const row = (label, value) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:1.5;padding:3px 0">
+      <span style="color:var(--muted)">${label}</span>
+      <span style="color:var(--ink);text-align:right;overflow-wrap:anywhere">${value}</span>
+    </div>`;
+  let rows = row('Aceite dos termos', r.refund_terms_accepted_at ? `✓ Aceitos em ${fmtRefundDT(r.refund_terms_accepted_at)}` : '— Sem aceite registrado');
+  rows += row('Prazo de desistência', r.refund_window_days != null ? `${apuEsc(r.refund_window_days)} dias` : '—');
+  if(Number(r.refunded_amount) > 0){
+    rows += row('Devolvido', `↩ ${fmtMoney(r.refunded_amount)} em ${fmtRefundDT(r.refunded_at)}`);
+    rows += row('Conclusão', r.refund_completed_at ? `✓ Concluída em ${fmtRefundDT(r.refund_completed_at)}` : '⏳ Aguardando conclusão');
+  }
+  if(r.refund_command_status){
+    rows += row('Devolução', refundCmdText(r.refund_command_status) + (r.refund_command_asaas_status ? ` · ${asaasRefundText(r.refund_command_asaas_status)}` : ''));
+  }
+  return `<div style="border-top:1px solid var(--border);padding-top:16px">
+      <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:10px">↩ Desistência e devolução</div>
+      ${rows}
+      ${refundReviewHtml(r.refund_review)}
+      ${refundEntryHtml(r.id, { fila:true })}
+    </div>`;
+}
+
+// Ponto de entrada do bloco (fila ou cobrança). ctx diz o que reler depois de uma ação.
+// Com o bloco aberto, todo redesenho relê a situação do servidor: até a resposta chegar, a visão guardada fica
+// marcada como velha (stale) e o "Devolver" some. Voltando ao pedido/cliente, a mensagem antiga é descartada;
+// nos redesenhos de refundAfterChange (keepMsg) a mensagem do resultado da ação fica.
+function refundEntryHtml(closeId, ctx){
+  const st = refundState[closeId] || (refundState[closeId] = { open:false, ctx:{} });
+  st.ctx = Object.assign({}, st.ctx, ctx);
+  if(st.open && !st.busy && !st.loading){
+    const keep = !!st.keepMsg;
+    if(!keep) st.msg = null;
+    if(st.view) st.stale = true;
+    setTimeout(() => refundLoad(closeId, keep), 0);
+  }
+  return `<div data-refund-box="${apuEsc(closeId)}" style="margin-top:10px">${refundBoxInner(closeId)}</div>`;
+}
+
+function renderRefundBoxes(closeId){
+  const sel = `[data-refund-box="${window.CSS && CSS.escape ? CSS.escape(closeId) : closeId}"]`;
+  document.querySelectorAll(sel).forEach(el => { el.innerHTML = refundBoxInner(closeId); });
+}
+
+function refundBoxInner(closeId){
+  const st = refundState[closeId] || {};
+  const a = convJsArg(closeId);
+  if(!st.open){
+    return `<button type="button" class="btn btn-ghost btn-sm" onclick="refundOpen(${a})">↩ Devolver mensalidade</button>`;
+  }
+  const msg = st.msg ? `<div class="form-alert ${st.msg.kind}" role="alert" style="margin:0 0 10px">${apuEsc(st.msg.text)}</div>` : '';
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+      <div style="font-size:12px;font-weight:700;color:var(--ink)">↩ Devolver mensalidade</div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="refundClose(${a})"${st.busy ? ' disabled' : ''}>Fechar</button>
+    </div>`;
+  const wrap = inner => `<div style="border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--card)" aria-busy="${st.busy || st.loading ? 'true' : 'false'}">${head}${msg}${inner}</div>`;
+  if(!st.view){
+    return wrap(st.loading
+      ? `<div style="font-size:13px;color:var(--muted)">⏳ Carregando a devolução…</div>`
+      : `<button type="button" class="btn btn-ghost btn-sm" onclick="refundLoad(${a})">Tentar de novo</button>`);
+  }
+  return wrap(refundViewHtml(closeId, st));
+}
+
+function refundViewHtml(closeId, st){
+  const v = st.view;
+  const a = convJsArg(closeId);
+  const dis = st.busy || st.loading ? ' disabled' : '';
+  const row = (label, value) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:1.5;padding:3px 0">
+      <span style="color:var(--muted)">${label}</span>
+      <span style="color:var(--ink);text-align:right;overflow-wrap:anywhere">${value}</span>
+    </div>`;
+  const valorTxt = v.valor_a_devolver_texto ? apuEsc(v.valor_a_devolver_texto) : fmtMoney(v.valor_a_devolver);
+  const fresh = !st.stale;   // só com a situação relida do servidor aparecem "Devolver" e "Encerrar"
+  let rows = '';
+  rows += row('Pago em', fmtBillDate(v.pago_em_data));
+  rows += row('Prazo de desistência', v.prazo_dias != null ? `${apuEsc(v.prazo_dias)} dias` : '—');
+  rows += row('Cliente pode pedir até', fmtBillDate(v.cliente_pode_pedir_ate));
+  rows += row('Devolver até', fmtBillDate(v.devolver_ate));
+  rows += row('Valor a devolver', valorTxt !== '—' ? `<strong>${valorTxt}</strong> (só a mensalidade)` : '—');
+  rows += row('Implantação', `${fmtMoney(v.implantacao_valor)} · não é devolvida`);
+  if(v.desistencia_at) rows += row('Desistência', `⛔ Registrada em ${fmtBillDate(v.desistencia_at)}`);
+  if(v.nota_mensalidade){
+    const n = v.nota_mensalidade;
+    rows += row('Nota da 1ª mensalidade', n.nfse_status ? nfseStatusText(n.nfse_status) : (n.tem_nota ? '✓ Nota emitida' : '— Sem nota ainda'));
+  }
+  if(v.nota_retida) rows += row('Nota', '⏸ Retida até a devolução se resolver');
+  const er = v.estorno_registrado;
+  if(er && Number(er.valor) > 0){
+    rows += row('Estorno registrado', `↩ ${fmtMoney(er.valor)} em ${fmtRefundDT(er.em)}`
+      + (er.concluido_em ? ` · ✓ concluído ${fmtRefundDT(er.concluido_em)}` : ' · ⏳ não concluído'));
+  }
+  const c = v.comando;
+  if(c){
+    rows += row('Situação', refundCmdText(c.status));
+    if(c.status_asaas || c.status_asaas_texto) rows += row('No Asaas', c.status_asaas_texto ? apuEsc(c.status_asaas_texto) : asaasRefundText(c.status_asaas));
+    if(c.valor != null) rows += row('Valor enviado', fmtMoney(c.valor));
+    if(c.iniciado_em) rows += row('Iniciado em', fmtRefundDT(c.iniciado_em));
+    if(c.enviado_em) rows += row('Enviado em', fmtRefundDT(c.enviado_em));
+    if(c.concluido_em) rows += row('Finalizado em', fmtRefundDT(c.concluido_em));
+    if(c.tentativas) rows += row('Tentativas', apuEsc(c.tentativas));
+    if(c.erro) rows += row('Erro', `✗ ${apuEsc(c.erro)}`);
+  }
+  if(v.ultima_conferencia && REFUND_SYNC_MSG[v.ultima_conferencia] && !st.msg){
+    rows += row('Última conferência', apuEsc(REFUND_SYNC_MSG[v.ultima_conferencia][1]));
+  }
+  const notes = [];
+  if(!v.pode_devolver && v.motivo) notes.push(`ℹ Não é possível devolver: ${apuEsc(v.motivo)}`);
+  if(v.aviso) notes.push(`⚠ ${apuEsc(v.aviso)}`);
+  if(v.conferir_asaas) notes.push('🔎 Confira a cobrança no Asaas antes de seguir.');
+  if(st.stale) notes.push(st.loading
+    ? '⏳ Relendo a situação no servidor…'
+    : '🔒 A situação desta devolução não foi confirmada pelo servidor. O botão "Devolver" só volta depois de ↻ Atualizar.');
+  const notesHtml = notes.map(t => `<div class="form-alert info" role="note" style="margin:8px 0 0">${t}</div>`).join('');
+  const btns = [];
+  if(v.pode_devolver && fresh) btns.push(`<button type="button" class="btn btn-accent btn-sm" onclick="refundDevolver(${a})"${dis}>${st.busy ? 'Enviando…' : (valorTxt !== '—' ? `↩ Devolver ${valorTxt}` : '↩ Devolver mensalidade')}</button>`);
+  if(v.pode_sincronizar) btns.push(`<button type="button" class="btn btn-ghost btn-sm" onclick="refundSync(${a})"${dis}>🔎 Conferir no Asaas</button>`);
+  if(v.pode_encerrar && fresh) btns.push(`<button type="button" class="btn btn-ghost btn-sm" onclick="refundEncerrar(${a})"${dis}>■ Encerrar sem devolução</button>`);
+  btns.push(`<button type="button" class="btn btn-ghost btn-sm" onclick="refundLoad(${a})"${dis}>${st.loading ? 'Atualizando…' : '↻ Atualizar'}</button>`);
+  return rows + (er ? refundReviewHtml(er.revisao) : '') + notesHtml
+    + `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">${btns.join('')}</div>`;
+}
+
+function refundOpen(closeId){
+  const st = refundState[closeId] || (refundState[closeId] = { ctx:{} });
+  st.open = true;
+  st.msg = null;
+  refundLoad(closeId);
+}
+
+function refundClose(closeId){
+  const st = refundState[closeId];
+  if(!st || st.busy) return;
+  st.open = false; st.msg = null; st.view = null;
+  renderRefundBoxes(closeId);
+}
+
+async function refundLoad(closeId, keepMsg){
+  const st = refundState[closeId];
+  if(!st || st.busy || st.loading) return;
+  st.loading = true;
+  if(!keepMsg) st.msg = null;
+  renderRefundBoxes(closeId);
+  try{
+    const res = await apiFetch(`/api/admin/commercial-close-requests/${encodeURIComponent(closeId)}/refund`);
+    const data = await res.json().catch(()=>({}));
+    if(res.ok && data.refund){ st.view = data.refund; st.stale = false; }
+    else st.msg = { kind:'error', text:'⚠ ' + (data.error || `Não foi possível carregar a devolução (erro ${res.status}).`) };
+  }catch(e){
+    console.error('[refundLoad] erro:', e);
+    st.msg = { kind:'error', text:'⚠ Não foi possível conectar ao servidor.' };
+  }finally{
+    st.loading = false;
+    renderRefundBoxes(closeId);
+  }
+}
+
+// Erro { error, code }: mostra sempre o texto do backend; 409 pode trazer a visão atual (view).
+function refundApplyError(st, res, data){
+  const nv = data.view || data.refund;
+  if(nv) st.view = nv;
+  let txt = '⚠ ' + (data.error || `Não foi possível concluir a operação (erro ${res.status}).`);
+  if(res.status === 504 || data.code === 'resultado_incerto'){
+    txt += ' Não tente de novo agora: aguarde 2 minutos e reabra esta devolução para ver a situação.';
+  }
+  st.msg = { kind:'error', text: txt };
+}
+
+// Depois de uma ação: relê a fila (bloqueio da aprovação) e/ou a cobrança do cliente.
+// Se o pedido saiu da fila, o detalhe antigo some e a mensagem do resultado fica no lugar dele.
+async function refundAfterChange(closeId){
+  const st = refundState[closeId] || {};
+  const ctx = st.ctx || {};
+  st.keepMsg = true;   // os redesenhos abaixo releem a situação sem apagar a mensagem do resultado
+  try{
+    if(ctx.fila){
+      await loadCommercialCloseRequestsFromServer();
+      const still = commercialCloseRequests.some(x => x.id === closeId);
+      if(selectedCommercialCloseId === closeId){
+        if(still) selectCommercialCloseRequest(closeId);
+        else commercialDetailGone(st.msg ? st.msg.text : '');
+      }else if(!still && st.msg){
+        showToast(st.msg.text, 9000);
+      }
+    }
+    if(ctx.clientId){
+      delete clientBillingCache[ctx.clientId];
+      if(expandedClientId === ctx.clientId){ renderFinancialBlock(ctx.clientId); await loadClientBilling(ctx.clientId); }
+    }
+  }finally{
+    st.keepMsg = false;
+  }
+}
+
+// O pedido aberto saiu da fila: tira o detalhe velho da tela e deixa o aviso (com a mensagem do resultado, se houver).
+function commercialDetailGone(text){
+  clearCommercialCloseDetail();
+  const body = document.getElementById('comercial-detail-body');
+  if(body) body.innerHTML = `<div class="form-alert info" role="status" style="margin:0">${text ? apuEsc(text) + '<br>' : ''}ℹ Este pedido saiu da fila de aprovação.</div>`;
+  if(text) showToast(text, 9000);
+}
+
+async function refundPost(closeId, path, body){
+  const res = await apiFetch(`/api/admin/commercial-close-requests/${encodeURIComponent(closeId)}/refund${path}`, body === undefined
+    ? { method:'POST' }
+    : { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  const data = await res.json().catch(()=>({}));
+  return { res, data };
+}
+
+async function refundDevolver(closeId){
+  const st = refundState[closeId];
+  const v = st && st.view;
+  if(!v || st.busy || st.loading || !v.pode_devolver) return;
+  st.busy = true;   // trava já aqui: um segundo clique não abre outra confirmação
+  renderRefundBoxes(closeId);
+  const valorTxt = v.valor_a_devolver_texto ? apuEsc(v.valor_a_devolver_texto) : fmtMoney(v.valor_a_devolver);
+  const ok = await confirmDialog({
+    titleId: 'refund-dlg-title',
+    titleHtml: 'Devolver a mensalidade?',
+    bodyHtml: `<div style="font-size:13px;color:var(--ink);line-height:1.6">Valor a devolver: <strong>${valorTxt}</strong> (só a mensalidade).<br>
+        A implantação (${fmtMoney(v.implantacao_valor)}) não é devolvida.<br>Prazo para devolver: até ${fmtBillDate(v.devolver_ate)}.</div>
+      <div class="form-alert info" role="note" style="margin:0">📧 Antes de confirmar, confira se o e-mail do cliente pedindo a desistência chegou até <strong>${fmtBillDate(v.cliente_pode_pedir_ate)}</strong>.</div>`,
+    confirmLabel: valorTxt !== '—' ? `Devolver ${valorTxt}` : 'Devolver mensalidade',
+    confirmCls: 'btn-accent',
+  });
+  if(!ok){ st.busy = false; renderRefundBoxes(closeId); return; }
+  st.msg = { kind:'info', text:'⏳ Enviando a devolução ao Asaas… Não feche a página.' };
+  renderRefundBoxes(closeId);
+  try{
+    const { res, data } = await refundPost(closeId, '', { confirm:true });
+    if(!res.ok){
+      refundApplyError(st, res, data);
+      // Resultado incerto (504/resultado_incerto) ou erro sem a visão atual: o "Devolver" só volta depois de reler.
+      const incerto = res.status === 504 || data.code === 'resultado_incerto';
+      st.stale = incerto || !(data.view || data.refund);
+    }else{
+      const r = data.result || {};
+      if(data.refund){ st.view = data.refund; st.stale = false; }
+      else st.stale = true;
+      const done = r.situacao === 'concluido';
+      st.msg = { kind: done ? 'success' : 'info',
+        text: (done ? '✓ ' : '⏳ ') + (r.mensagem || (done ? 'Devolução concluída.' : 'Devolução em processamento no Asaas.')) };
+      if(!data.refund){ st.busy = false; await refundLoad(closeId, true); }
+    }
+  }catch(e){
+    console.error('[refundDevolver] erro:', e);
+    st.stale = true;
+    st.msg = { kind:'error', text:'⚠ Não foi possível conectar ao servidor. Não tente de novo agora: aguarde 2 minutos e reabra esta devolução para ver a situação.' };
+  }finally{
+    st.busy = false;
+    renderRefundBoxes(closeId);
+    refundAfterChange(closeId);
+  }
+}
+
+async function refundSync(closeId){
+  const st = refundState[closeId];
+  if(!st || !st.view || st.busy || st.loading) return;
+  st.busy = true;
+  st.msg = { kind:'info', text:'⏳ Conferindo no Asaas…' };
+  renderRefundBoxes(closeId);
+  try{
+    const { res, data } = await refundPost(closeId, '/sync');
+    if(!res.ok){
+      refundApplyError(st, res, data);
+    }else{
+      if(data.refund){ st.view = data.refund; st.stale = false; }
+      const m = REFUND_SYNC_MSG[(data.refund || {}).ultima_conferencia];
+      st.msg = m ? { kind:m[0], text:m[1] } : { kind:'info', text:'ℹ Conferência feita.' };
+    }
+  }catch(e){
+    console.error('[refundSync] erro:', e);
+    st.msg = { kind:'error', text:'⚠ Não foi possível conectar ao servidor.' };
+  }finally{
+    st.busy = false;
+    renderRefundBoxes(closeId);
+    refundAfterChange(closeId);
+  }
+}
+
+async function refundEncerrar(closeId){
+  const st = refundState[closeId];
+  if(!st || !st.view || st.busy || st.loading || !st.view.pode_encerrar) return;
+  st.busy = true;
+  renderRefundBoxes(closeId);
+  const ok = await confirmDialog({
+    titleId: 'refund-close-dlg-title',
+    titleHtml: 'Encerrar sem devolução?',
+    bodyHtml: `<div style="font-size:13px;color:var(--ink);line-height:1.6">Nenhum valor será devolvido ao cliente e a nota da 1ª mensalidade deixa de ficar retida.<br>
+      Use só depois de conferir no Asaas que o estorno não aconteceu.</div>`,
+    confirmLabel: 'Encerrar sem devolução',
+    confirmCls: 'btn-accent',
+  });
+  if(!ok){ st.busy = false; renderRefundBoxes(closeId); return; }
+  st.msg = { kind:'info', text:'⏳ Encerrando…' };
+  renderRefundBoxes(closeId);
+  try{
+    const { res, data } = await refundPost(closeId, '/encerrar', { confirm:true });
+    if(!res.ok){
+      refundApplyError(st, res, data);
+    }else{
+      if(data.refund){ st.view = data.refund; st.stale = false; }
+      st.msg = { kind:'success', text:'■ Devolução encerrada sem estorno.' };
+    }
+  }catch(e){
+    console.error('[refundEncerrar] erro:', e);
+    st.msg = { kind:'error', text:'⚠ Não foi possível conectar ao servidor.' };
+  }finally{
+    st.busy = false;
+    renderRefundBoxes(closeId);
+    refundAfterChange(closeId);
+  }
+}
+
 // ── CONFIGURAÇÃO DE PREÇOS (platform admin only, GET/PATCH /api/admin/pricing) ──
-const PRICING_FIELDS = ['base_plan_price','base_plan_messages_included','additional_professional_price','additional_professional_messages','overage_message_price','message_cost_internal','setup_fee'];
-const PRICING_INT_FIELDS = ['base_plan_messages_included','additional_professional_messages','message_cost_min_sample'];
+// setup_fee_grace_days (carência antiga) é ignorado de propósito: a regra vigente é o prazo de desistência.
+const PRICING_FIELDS = ['base_plan_price','base_plan_messages_included','additional_professional_price','additional_professional_messages','overage_message_price','message_cost_internal','setup_fee','refund_window_days'];
+const PRICING_INT_FIELDS = ['base_plan_messages_included','additional_professional_messages','message_cost_min_sample','refund_window_days'];
+const PRICING_MAX = { refund_window_days: 30 };
 // Só existe (e só é validado/enviado) quando o backend já traz a coluna message_cost_min_sample.
 const PRICING_MIN_SAMPLE = 'message_cost_min_sample';
 
@@ -7120,6 +7598,7 @@ function validatePricingField(field){
     if(Number.isNaN(num)) msg = 'Informe um número válido.';
     else if(num < 0) msg = 'O valor não pode ser negativo.';
     else if(PRICING_INT_FIELDS.includes(field) && !Number.isInteger(num)) msg = 'Informe um número inteiro.';
+    else if(PRICING_MAX[field] !== undefined && num > PRICING_MAX[field]) msg = `O máximo é ${PRICING_MAX[field]}.`;
   }
   const errEl = document.getElementById('err-price-'+field);
   if(errEl) errEl.textContent = msg;
