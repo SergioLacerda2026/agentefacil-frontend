@@ -459,13 +459,10 @@ textarea.field{resize:vertical;min-height:80px}
 .wa-kv span:last-child{color:var(--ink);text-align:right;overflow-wrap:anywhere}
 .wa-check{display:flex;align-items:flex-start;gap:10px;padding:10px 0;font-size:13px;line-height:1.5;cursor:pointer}
 .wa-check input{margin-top:2px;width:18px;height:18px;flex-shrink:0}
-.wa-phone-row{display:flex;align-items:stretch;gap:8px}
-.wa-prefix{display:flex;align-items:center;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap;flex-shrink:0}
 .wa-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .wa-actions .btn,.wa-btn-tall{min-height:44px}
 .wa-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);padding:8px 0}
 .wa-details p{font-size:12px;color:var(--muted);line-height:1.55;margin:4px 0 8px}
-.wa-sim-banner{font-weight:600}
 .wa-btn-link{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;min-height:44px;box-sizing:border-box}
 .wa-meta-btn[aria-disabled="true"]{opacity:.6;cursor:not-allowed}
 .wa-copy-box{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all;margin:8px 0}
@@ -1200,7 +1197,6 @@ label.field-label{display:block}
 
     <!-- ══ WHATSAPP (admin do próprio cliente — conexão do número do agente) ══ -->
     <div class="view" id="view-whatsapp">
-      <div id="wa-sim-banner" class="apu-banner wa-sim-banner" role="status" style="display:none">🧪 MODO DE SIMULAÇÃO: nenhuma conexão real com a Meta ou com o WhatsApp está sendo feita. Os dados abaixo são de teste.</div>
       <div id="wa-recharge-banner" class="apu-banner" style="display:none"></div>
 
       <div class="card" style="margin-bottom:16px">
@@ -1229,52 +1225,7 @@ label.field-label{display:block}
           </div>
         </div>
 
-        <!-- Fluxo SIMULADO (teste): passos 2 e 3 abaixo; some quando o fluxo é o real -->
-        <div id="wa-setup-sim">
-        <div class="card" style="margin-bottom:16px">
-          <div class="cfg-section">
-            <div class="cfg-title">2 · Número e nome</div>
-            <div class="field-group">
-              <label class="field-label" for="wa-phone">Número do WhatsApp</label>
-              <div class="wa-phone-row">
-                <span class="wa-prefix" aria-hidden="true">+55</span>
-                <input class="field" id="wa-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(11) 91234-5678" maxlength="15" oninput="waOnPhoneInput()" onblur="waShowPhoneError(true)" aria-describedby="err-wa-phone">
-              </div>
-              <div class="field-error" id="err-wa-phone" role="alert"></div>
-              <div class="field-hint" id="wa-phone-hint">Só números do Brasil (DDD + número).</div>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="wa-name">Nome de exibição</label>
-              <input class="field" id="wa-name" type="text" maxlength="100" autocomplete="off" oninput="waValidate()" aria-describedby="err-wa-name">
-              <div class="field-error" id="err-wa-name" role="alert"></div>
-              <div class="field-hint">É o nome que seus clientes verão no WhatsApp, no lugar do número. Use o nome da sua empresa. A Meta analisa o nome e pode recusar.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card" style="margin-bottom:16px">
-          <div class="cfg-section">
-            <div class="cfg-title">3 · Conectar</div>
-            <div id="wa-form-alert" class="form-alert" style="display:none" role="alert"></div>
-            <details class="wa-details">
-              <summary>O que acontece na conexão real</summary>
-              <p>Na conexão real, abrimos uma janela do <b>Facebook</b> (da Meta, dona do WhatsApp). Nela você vai: entrar com seu <b>perfil do Facebook</b> (precisa ter um; se não tiver, crie antes), escolher ou criar o <b>portfólio do negócio</b> e a conta do <b>WhatsApp Business</b>, informar o número e digitar o <b>código</b> que chega por SMS ou ligação. Não feche a janela até ela terminar sozinha.</p>
-            </details>
-            <div class="field-group" style="margin-top:8px">
-              <label class="field-label" for="wa-sim-result">Resultado do popup (simulação)</label>
-              <select class="field" id="wa-sim-result">
-                <option value="concluir">Concluir</option>
-                <option value="cancelar">Cancelar</option>
-                <option value="erro">Erro</option>
-              </select>
-            </div>
-            <button type="button" class="btn btn-accent wa-btn-tall" id="wa-btn-simulate" style="width:100%" disabled onclick="waSimulate()">Simular conexão (teste)</button>
-            <div class="field-hint" id="wa-sim-hint" style="margin-top:8px">Marque os 4 itens e preencha número e nome para continuar.</div>
-          </div>
-        </div>
-        </div>
-
-        <!-- Fluxo REAL (Meta): passos 2 e 3; o conteúdo é desenhado por renderWaWho / renderWaConnectMeta -->
+        <!-- Fluxo da Meta: passos 2 e 3; o conteúdo é desenhado por renderWaWho / renderWaConnectMeta -->
         <div id="wa-setup-meta" style="display:none">
           <div class="card" id="wa-card-who" style="margin-bottom:16px">
             <div class="cfg-section">
@@ -1287,6 +1238,10 @@ label.field-label{display:block}
             <div class="cfg-section">
               <div class="cfg-title">3 · Conectar</div>
               <div id="wa-meta-alert" class="form-alert" style="display:none" role="alert"></div>
+              <details class="wa-details">
+                <summary>O que acontece na conexão</summary>
+                <p>Abrimos uma janela do <b>Facebook</b> (da Meta, dona do WhatsApp). Nela você vai: entrar com seu <b>perfil do Facebook</b> (precisa ter um; se não tiver, crie antes), escolher ou criar o <b>portfólio do negócio</b> e a conta do <b>WhatsApp Business</b>, informar o número e digitar o <b>código</b> que chega por SMS ou ligação. Não feche a janela até ela terminar sozinha.</p>
+              </details>
               <div id="wa-meta-connect"></div>
             </div>
           </div>
@@ -10366,9 +10321,8 @@ function showToast(msg, duration){
 }
 
 // ── WHATSAPP: conexão do número do cliente ──
-// Dois fluxos, escolhidos só por waComputeFlow() a partir do GET /config e nunca misturados:
-//  · 'simulado' (teste): sem popup e sem SDK do Facebook; usa a rota antiga POST /api/whatsapp-connection.
-//  · 'meta' (real, Embedded Signup): só com config.meta.enabled === true; carrega o SDK, abre o popup e usa as rotas /meta/*.
+// Só existe o fluxo da Meta (Embedded Signup), escolhido por waComputeFlow() a partir do GET /config:
+//  · 'meta': só com config.meta.enabled === true; carrega o SDK, abre o popup e usa as rotas /meta/*.
 // Com config.meta.enabled falso a tela mostra o botão "Conectar WhatsApp" desabilitado + o motivo em texto ('meta-off')
 // e NÃO carrega o SDK do Facebook.
 // Tudo que vem da API é escapado (apuEsc) antes de ir pro innerHTML.
@@ -10424,8 +10378,7 @@ const WA_ERR_TEXT = {
 let waConfig = null;       // config do GET /config
 let waConn = null;         // View da conexão (ou null)
 let waMode = null;         // 'simulado' | 'real' (do GET da conexão)
-let waAvailable = false;   // fluxo SIMULADO ativo: enabled && mode === 'simulado' (não vale para o fluxo real)
-let waFlowKind = 'none';   // none | simulado | meta | meta-off (ver waComputeFlow)
+let waFlowKind = 'none';   // none | meta | meta-off (ver waComputeFlow)
 let waWho;                 // escolha de quem cadastra o cartão na Meta: undefined = ainda não lida; null = sem escolha; '1' | '2' | '3'
 let waSdk = { state:'idle', inited:false };  // state: idle | loading | ready | error | noconfig
 let waSdkPromise = null, waWakeAt = 0;
@@ -10435,7 +10388,6 @@ let waLoadError = '';
 let waBusy = false;        // alguma ação (POST) em andamento
 let waStatusMsg = null;    // { text, kind } mostrado no card de status
 let waSeq = 0;             // invalida respostas atrasadas (logout / recarga da aba)
-let waPhoneTouched = false;
 let waBannerFetchedAt = 0;
 let waPollTimer = null, waPollAbort = null, waPollInFlight = false;
 let waPollStatus = null, waPollStart = 0, waPollBackoff = 1, waPollFails = 0, waPollPaused = false;
@@ -10518,38 +10470,34 @@ function waReset(){
   waSessClose(true);
   waFlowKind = 'none'; waWho = undefined;
   setFormAlert('wa-meta-alert', '', '');
-  waConfig = null; waConn = null; waMode = null; waAvailable = false;
+  waConfig = null; waConn = null; waMode = null;
   waState = 'idle'; waLoadError = ''; waBusy = false; waStatusMsg = null;
-  waPhoneTouched = false; waBannerFetchedAt = 0;
+  waBannerFetchedAt = 0;
   waAdmin = { mode:null, byClient:{}, filter:'', error:false };
   ['wa-status-body'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
-  ['wa-sim-banner','wa-recharge-banner','wa-visao-banner','wa-visao-offline','wa-setup'].forEach(id => {
+  ['wa-recharge-banner','wa-visao-banner','wa-visao-offline','wa-setup'].forEach(id => {
     const el = document.getElementById(id); if(el) el.style.display = 'none';
   });
   ['wa-chk-1','wa-chk-2','wa-chk-3','wa-chk-4'].forEach(id => { const el = document.getElementById(id); if(el) el.checked = false; });
-  ['wa-phone','wa-name'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
-  const sel = document.getElementById('wa-sim-result'); if(sel) sel.value = 'concluir';
   const f = document.getElementById('wa-adm-filter'); if(f) f.value = '';
-  setFormAlert('wa-form-alert', '', '');
 }
 
 // ── Carga da aba ──
 async function loadWhatsappFromServer(){
   if(currentUser?.role !== 'admin') return;
   const seq = ++waSeq;
-  waSetFormBusy(false);
+  waBusy = false;
   waStopPolling();
   waState = 'loading'; waStatusMsg = null;
   renderWaAll();
   const cfg = await waRequest('GET', '/api/whatsapp-connection/config');
   if(seq !== waSeq) return;
   if(!cfg.ok && cfg.code === 'integracao_nao_configurada'){
-    waConfig = null; waFlowKind = 'meta-off'; waAvailable = false; waConn = null; waState = 'ready'; renderWaAll(); return;
+    waConfig = null; waFlowKind = 'meta-off'; waConn = null; waState = 'ready'; renderWaAll(); return;
   }
   if(!cfg.ok){ waState = 'error'; waLoadError = waErrorText(cfg); renderWaAll(); return; }
   waConfig = (cfg.data && cfg.data.config) || null;
   waFlowKind = waComputeFlow();
-  waAvailable = waFlowKind === 'simulado';
   // Só o fluxo real habilitado acorda o servidor e carrega o SDK (em segundo plano; não segura a tela).
   if(waFlowKind === 'meta') waPrepare();
   if(waFlowKind === 'meta-off'){ waConn = null; waState = 'ready'; renderWaAll(); return; }
@@ -10572,8 +10520,6 @@ function waApplyConnection(c){
 
 // ── Render ──
 function renderWaAll(){
-  const sim = document.getElementById('wa-sim-banner');
-  if(sim) sim.style.display = (waState === 'ready' && waAvailable) ? 'flex' : 'none';
   renderWaStatus();
   renderWaSetup();
   renderWaRechargeBanners();
@@ -10634,10 +10580,8 @@ function renderWaSetup(){
   const el = document.getElementById('wa-setup');
   if(!el) return;
   const meta = waFlowKind === 'meta' || waFlowKind === 'meta-off';
-  el.style.display = (waState === 'ready' && !waConn && (waFlowKind === 'simulado' || meta)) ? 'block' : 'none';
-  // Cada fluxo tem o seu bloco; nunca aparecem juntos.
-  const simBox = document.getElementById('wa-setup-sim'), metaBox = document.getElementById('wa-setup-meta');
-  if(simBox) simBox.style.display = waFlowKind === 'simulado' ? 'block' : 'none';
+  el.style.display = (waState === 'ready' && !waConn && meta) ? 'block' : 'none';
+  const metaBox = document.getElementById('wa-setup-meta');
   if(metaBox) metaBox.style.display = meta ? 'block' : 'none';
   // Cliente que usa o número da própria empresa não conecta outro: só o botão desabilitado + motivo.
   const own = waFlowKind === 'meta-off' && !!waMeta() && waMeta().disabled_code === 'numero_da_empresa';
@@ -10673,7 +10617,7 @@ function renderWaRechargeBanners(){
   if(visao){ visao.innerHTML = html; visao.style.display = html ? 'flex' : 'none'; }
   const tab = document.getElementById('wa-recharge-banner');
   if(tab){
-    const show = html && waState === 'ready' && (waAvailable || waFlowKind === 'meta');
+    const show = html && waState === 'ready' && waFlowKind === 'meta';
     tab.innerHTML = show ? html : '';
     tab.style.display = show ? 'flex' : 'none';
   }
@@ -10825,142 +10769,29 @@ async function waRetry(){
   }
 }
 
-// ── Formulário (passo a passo) ──
-function waMaskPhone(raw){
-  const d = String(raw).replace(/\D/g, '').slice(0, 11);
-  if(!d) return '';
-  if(d.length <= 2) return `(${d}`;
-  if(d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`;
-  if(d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
-  return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
-}
+// ── Eventos do popup da Meta ──
+function waValidate(){ renderWaConnectMeta(); }
 
-function waPhoneDigits(){
-  const el = document.getElementById('wa-phone');
-  return el ? el.value.replace(/\D/g, '') : '';
-}
-
-// 10 dígitos (fixo) ou 11 (celular, começa com 9) com DDD de 11 a 99.
-function waPhoneValid(d){
-  if(!/^[1-9][1-9]\d{8,9}$/.test(d)) return false;
-  return d.length === 10 || d[2] === '9';
-}
-
-function waOnPhoneInput(){
-  const el = document.getElementById('wa-phone');
-  el.value = waMaskPhone(el.value);
-  waValidate();
-  if(waPhoneTouched) waShowPhoneError(false);
-}
-
-function waShowPhoneError(touch){
-  if(touch) waPhoneTouched = true;
-  const d = waPhoneDigits();
-  const err = document.getElementById('err-wa-phone');
-  const hint = document.getElementById('wa-phone-hint');
-  if(err) err.textContent = (d && !waPhoneValid(d)) ? 'Confira o número (DDD + número).' : '';
-  if(hint) hint.textContent = (d.length === 10 && waPhoneValid(d))
-    ? 'Telefone fixo só recebe o código por ligação.' : 'Só números do Brasil (DDD + número).';
-}
-
-function waFormValid(){
-  const checks = ['wa-chk-1','wa-chk-2','wa-chk-3','wa-chk-4'].every(id => { const el = document.getElementById(id); return el && el.checked; });
-  const name = document.getElementById('wa-name');
-  return checks && waPhoneValid(waPhoneDigits()) && !!(name && name.value.trim());
-}
-
-function waValidate(){
-  if(waFlowKind === 'meta' || waFlowKind === 'meta-off'){ renderWaConnectMeta(); return; }
-  const btn = document.getElementById('wa-btn-simulate');
-  const hint = document.getElementById('wa-sim-hint');
-  const ok = waFormValid();
-  if(btn) btn.disabled = !ok || waBusy;
-  if(hint) hint.style.display = ok ? 'none' : 'block';
-  const en = document.getElementById('err-wa-name'); if(en) en.textContent = '';
-}
-
-function waSetFormBusy(b){
-  waBusy = b;
-  const btn = document.getElementById('wa-btn-simulate');
-  const sel = document.getElementById('wa-sim-result');
-  if(btn) btn.textContent = b ? 'Enviando…' : 'Simular conexão (teste)';
-  if(sel) sel.disabled = b;
-  waValidate();
-}
-
-// Simula o popup: dispara o MESMO tratador que o listener real da Meta usará.
-async function waSimulate(){
-  if(waBusy || !waFormValid()) return;
-  const choice = document.getElementById('wa-sim-result').value;
-  const digits = '55' + waPhoneDigits();
-  let ev;
-  if(choice === 'cancelar') ev = { event:'CANCEL', data:{ current_step:'simulado' } };
-  else if(choice === 'erro') ev = { event:'ERROR', data:{ error_message:'Erro simulado pelo teste.' } };
-  else ev = { event:'FINISH', data:{ waba_id:'99' + digits, phone_number_id:'99' + digits } };
-  await waHandleSignupEvent(ev);
-}
-
-// Ponto de encaixe dos eventos do popup. Simulado: o resultado vai para a rota antiga. Real (waFlowKind 'meta'): o listener
-// do postMessage da Meta chama esta mesma função; o FINISH só guarda os IDs (o `code` chega à parte, pelo FB.login).
+// Ponto de encaixe dos eventos do popup: o listener do postMessage da Meta e o FB.login chamam esta função;
+// o FINISH só guarda os IDs (o `code` chega à parte, pelo FB.login).
 async function waHandleSignupEvent(ev){
-  const meta = waFlowKind === 'meta';
-  const say = (text, kind) => { if(meta) waMetaNotify(text, kind); else setFormAlert('wa-form-alert', text, kind); };
-  say('', '');
+  waMetaNotify('', '');
   const d = ev.data || {};
   if(ev.event === 'FINISH'){
     if(!/^\d{5,30}$/.test(String(d.waba_id || '')) || !/^\d{5,30}$/.test(String(d.phone_number_id || ''))){
-      if(meta) waSessClose();
-      say('Não recebemos os dados da Meta. Refaça o passo 3.', 'error');
+      waSessClose();
+      waMetaNotify('Não recebemos os dados da Meta. Refaça o passo 3.', 'error');
       return;
     }
-    if(meta){ waMetaGotIds(String(d.waba_id), String(d.phone_number_id)); return; }
-    await waSubmitConnection(String(d.waba_id), String(d.phone_number_id));
+    waMetaGotIds(String(d.waba_id), String(d.phone_number_id));
   }else if(ev.event === 'ERROR' || (ev.event === 'CANCEL' && d.error_message)){
-    if(meta) waSessClose();
-    say(`A Meta informou um problema: ${String(d.error_message || 'erro não informado').replace(/[.\s]+$/, '')}. Você pode tentar de novo.`, 'error');
+    waSessClose();
+    waMetaNotify(`A Meta informou um problema: ${String(d.error_message || 'erro não informado').replace(/[.\s]+$/, '')}. Você pode tentar de novo.`, 'error');
   }else if(ev.event === 'CANCEL'){
-    if(meta) waSessClose();
+    waSessClose();
     // Com conexão já criada (aguardando_popup) o cartão de status já diz isso (selo "Não concluído"): sem aviso repetido.
-    if(!(meta && waConn)) say('Você fechou a janela antes de terminar. Nada foi cadastrado. Quando quiser, é só tentar de novo.', 'info');
+    if(!waConn) waMetaNotify('Você fechou a janela antes de terminar. Nada foi cadastrado. Quando quiser, é só tentar de novo.', 'info');
   }
-}
-
-async function waSubmitConnection(wabaId, phoneNumberId){
-  waSetFormBusy(true);
-  const seq = waSeq;
-  const body = {
-    waba_id: wabaId,
-    phone_number_id: phoneNumberId,
-    phone_e164: '+55' + waPhoneDigits(),
-    display_name: document.getElementById('wa-name').value.trim(),
-  };
-  const r = await waRequest('POST', '/api/whatsapp-connection', body);
-  if(seq !== waSeq) return;
-  waSetFormBusy(false);
-  if(r.ok){
-    waApplyConnection(r.data && r.data.connection);
-    renderWaAll();
-    waStartPolling();
-    return;
-  }
-  if(r.code === 'em_andamento'){
-    showToast(waErrorText(r));
-    loadWhatsappFromServer();
-    return;
-  }
-  if(r.code === 'dados_invalidos'){
-    if(r.field === 'phone_e164'){
-      document.getElementById('err-wa-phone').textContent = 'Confira o número (DDD + número).';
-    }else if(r.field === 'display_name'){
-      document.getElementById('err-wa-name').textContent = 'Confira o nome de exibição.';
-    }else if(r.field === 'waba_id' || r.field === 'phone_number_id'){
-      setFormAlert('wa-form-alert', 'Não recebemos os dados da Meta. Refaça o passo 3.', 'error');
-    }else{
-      setFormAlert('wa-form-alert', 'Confira os dados informados.', 'error');
-    }
-    return;
-  }
-  setFormAlert('wa-form-alert', waErrorText(r), 'error');
 }
 
 // ── Conexão REAL pela Meta (Embedded Signup) ──
@@ -10981,11 +10812,10 @@ const waIsLive = st => st === 'iniciando' || st === 'registrando' || st === 'agu
 const waSleep = ms => new Promise(r => setTimeout(r, ms));
 function waMeta(){ return (waConfig && waConfig.meta) || null; }
 
-// Única decisão de fluxo, sempre a partir do GET /config: 'meta' (real habilitado) | 'simulado' (teste) | 'meta-off' (botão desabilitado + motivo).
+// Única decisão de fluxo, sempre a partir do GET /config: 'meta' (habilitado) | 'meta-off' (botão desabilitado + motivo).
 function waComputeFlow(){
   const m = waMeta();
   if(m && m.enabled === true) return 'meta';
-  if(waConfig && waConfig.enabled === true && waConfig.mode === 'simulado') return 'simulado';
   return 'meta-off';
 }
 
