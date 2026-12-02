@@ -475,7 +475,6 @@ label.field-label{display:block}
 .form-alert.info{background:var(--amber-l);color:#92400E;border:1px solid #FCD34D}
 .wa-adm-box{border-top:1px solid var(--border);padding-top:16px}
 .wa-adm-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
-.wa-adm-reply{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap;margin-top:8px}
 
 /* Lista de profissionais: nome com piso de largura; etiquetas sem quebrar e descendo para linha própria só quando faltar espaço */
 .prof-row{flex-wrap:wrap;min-height:44px}
@@ -10352,12 +10351,8 @@ const WA_FAIL_TEXT = {
   pin_aguarde:             'A Meta bloqueou temporariamente novas tentativas de PIN deste número (foram muitas tentativas, ou rápidas demais). Aguarde e tente de novo mais tarde. Se o problema continuar, fale com o suporte.',
   registro_bloqueado:      'O registro deste número no WhatsApp está temporariamente bloqueado para proteger a sua conta: a Meta limita as tentativas.',
   registro_bloqueado_meta: 'A Meta bloqueou novas tentativas de registro deste número por 72 horas.',
-  // Twilio / simulado
-  subconta_falhou:    'Não conseguimos preparar sua conta de WhatsApp. Tente de novo.',
-  sender_falhou:      'O registro deste número foi recusado. Confira se o número é novo e sem WhatsApp instalado e tente de novo.',
-  twilio_indisponivel:'O serviço de WhatsApp está instável agora. Tente de novo em instantes.',
-  sender_offline:     'O WhatsApp foi desconectado deste número. Causas comuns: o WhatsApp foi instalado no número, ou o chip ficou sem uso.',
-  sem_resposta:       'A Meta ainda não respondeu à análise do número. Fale com o suporte.',
+  // Gerais
+  sem_resposta:      'A Meta ainda não respondeu à análise do número. Fale com o suporte.',
   erro_desconhecido:  'Ocorreu um erro inesperado na conexão. Tente de novo; se persistir, fale com o suporte.',
 };
 const WA_ERR_TEXT = {
@@ -10365,7 +10360,6 @@ const WA_ERR_TEXT = {
   numero_em_uso:                    'Este número já está conectado a outra conta. Se ele é seu, fale com o suporte.',
   conexao_existente_outro_numero:   'Sua conta já tem outro número conectado. Para trocar, fale com o suporte.',
   em_andamento:                     'Já existe uma conexão em andamento.',
-  twilio_indisponivel:              'O serviço de WhatsApp está instável agora. Tente de novo em instantes.',
   integracao_nao_configurada:       'A conexão de WhatsApp ainda não está liberada para sua conta. Fale com o suporte.',
   migracao_pendente:                'Estamos atualizando o sistema. Tente de novo em alguns minutos.',
   sem_conexao:                      'Não há conexão para tentar de novo. Faça o passo a passo.',
@@ -10377,7 +10371,6 @@ const WA_ERR_TEXT = {
 
 let waConfig = null;       // config do GET /config
 let waConn = null;         // View da conexão (ou null)
-let waMode = null;         // 'simulado' | 'real' (do GET da conexão)
 let waFlowKind = 'none';   // none | meta | meta-off (ver waComputeFlow)
 let waWho;                 // escolha de quem cadastra o cartão na Meta: undefined = ainda não lida; null = sem escolha; '1' | '2' | '3'
 let waSdk = { state:'idle', inited:false };  // state: idle | loading | ready | error | noconfig
@@ -10456,9 +10449,9 @@ const WA_POPUP_IDLE_UI = { cls:'wa-b-off', icon:'○', label:'Não concluído',
   text:'A janela da Meta foi fechada antes de terminar. Use “Tentar de novo” para abrir de novo.' };
 function waPopupIdle(c){ return waFlowKind === 'meta' && !!c && c.status === 'aguardando_popup' && !waSess; }
 
-function waBadgeHtml(status, simulated, forced){
+function waBadgeHtml(status, forced){
   const ui = forced || WA_STATUS_UI[status] || { cls:'wa-b-off', label:String(status || '—') };
-  return `<span class="wa-badge ${ui.cls}">${ui.icon ? ui.icon + ' ' : ''}${apuEsc(ui.label)}${simulated ? ' (simulado)' : ''}</span>`;
+  return `<span class="wa-badge ${ui.cls}">${ui.icon ? ui.icon + ' ' : ''}${apuEsc(ui.label)}</span>`;
 }
 
 const waKv = (label, valueHtml) => `<div class="wa-kv"><span>${label}</span><span>${valueHtml}</span></div>`;
@@ -10470,10 +10463,10 @@ function waReset(){
   waSessClose(true);
   waFlowKind = 'none'; waWho = undefined;
   setFormAlert('wa-meta-alert', '', '');
-  waConfig = null; waConn = null; waMode = null;
+  waConfig = null; waConn = null;
   waState = 'idle'; waLoadError = ''; waBusy = false; waStatusMsg = null;
   waBannerFetchedAt = 0;
-  waAdmin = { mode:null, byClient:{}, filter:'', error:false };
+  waAdmin = { byClient:{}, filter:'', error:false };
   ['wa-status-body'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
   ['wa-recharge-banner','wa-visao-banner','wa-visao-offline','wa-setup'].forEach(id => {
     const el = document.getElementById(id); if(el) el.style.display = 'none';
@@ -10504,7 +10497,6 @@ async function loadWhatsappFromServer(){
   const con = await waRequest('GET', '/api/whatsapp-connection');
   if(seq !== waSeq) return;
   if(!con.ok){ waState = 'error'; waLoadError = waErrorText(con); renderWaAll(); return; }
-  waMode = (con.data && con.data.mode) || waConfig.mode;
   waConn = (con.data && con.data.connection) || null;
   waState = 'ready';
   renderWaAll();
@@ -10551,7 +10543,7 @@ function renderWaStatus(){
   const c = waConn;
   const idle = waPopupIdle(c);
   const ui = idle ? WA_POPUP_IDLE_UI : (WA_STATUS_UI[c.status] || { text:'' });
-  let html = `<div class="wa-status-head">${waBadgeHtml(c.status, waMode === 'simulado', idle ? WA_POPUP_IDLE_UI : null)}</div>
+  let html = `<div class="wa-status-head">${waBadgeHtml(c.status, idle ? WA_POPUP_IDLE_UI : null)}</div>
     <div class="wa-status-text">${apuEsc(ui.text)}</div>`;
   if(c.failure){
     html += `<div class="wa-note"><b>${c.status === 'registrando' ? 'Aviso' : 'Motivo'}:</b> ${apuEsc(waFailureText(c.failure))}</div>`;
@@ -10570,9 +10562,9 @@ function renderWaStatus(){
   html += msg;
   html += `<div class="wa-actions">
       <button type="button" class="btn btn-ghost btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRefreshNow()">Atualizar</button>
-      ${c.can_retry === true ? `<button type="button" class="btn btn-accent btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRetry()">Tentar de novo</button>` : ''}
+      ${waFlowKind === 'meta' && c.can_retry === true ? `<button type="button" class="btn btn-accent btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRetry()">Tentar de novo</button>` : ''}
     </div>
-    <div class="wa-note">Para trocar o número ou desconectar, fale com o suporte.</div>`;
+    <div class="wa-note">${waFlowKind !== 'meta' && c.can_retry === true ? 'Não é possível tentar de novo por aqui. Fale com o suporte. ' : ''}Para trocar o número ou desconectar, fale com o suporte.</div>`;
   el.innerHTML = html;
 }
 
@@ -10732,18 +10724,15 @@ async function waRefreshNow(){
 
 async function waRetry(){
   if(waBusy) return;
-  // Conexão da Meta: o que o botão faz vem do retry_action do backend. Simulado: rota antiga, como sempre.
-  let retryPath = '/api/whatsapp-connection/retry';
-  if(waFlowKind === 'meta'){
-    const act = waConn && waConn.retry_action;
-    if(act === 'reabrir_popup'){ waMetaConnect(true); return; }   // chamado direto do clique: o popup abre sem await antes
-    if(act !== 'retomar') return;                                 // redefinir_pin / aguardar / null: sem "tentar de novo"
-    retryPath = '/api/whatsapp-connection/meta/retry';
-  }
+  // Só existe a conexão da Meta: o que o botão faz vem do retry_action do backend.
+  if(waFlowKind !== 'meta') return;
+  const act = waConn && waConn.retry_action;
+  if(act === 'reabrir_popup'){ waMetaConnect(true); return; }   // chamado direto do clique: o popup abre sem await antes
+  if(act !== 'retomar') return;                                 // redefinir_pin / aguardar / null: sem "tentar de novo"
   const before = waConn ? { status: waConn.status, code: (waConn.failure && waConn.failure.code) || null } : null;
   waBusy = true; waStatusMsg = null; renderWaStatus();
   const seq = waSeq;
-  const r = await waRequest('POST', retryPath);
+  const r = await waRequest('POST', '/api/whatsapp-connection/meta/retry');
   if(seq !== waSeq) return;
   waBusy = false;
   if(r.ok){
@@ -10758,7 +10747,7 @@ async function waRetry(){
   }else if(r.code === 'sem_conexao'){
     waApplyConnection(null);
     renderWaAll();
-    setFormAlert('wa-form-alert', waErrorText(r), 'error');
+    waMetaNotify(waErrorText(r), 'error');
   }else if(r.code === 'em_andamento'){
     waStatusMsg = { text: waErrorText(r), kind:'info' };
     renderWaStatus();
@@ -11163,7 +11152,7 @@ async function waMetaComplete(s){
 }
 
 // ── Plataforma: estado da conexão de cada cliente (aba "Clientes da Plataforma") ──
-let waAdmin = { mode:null, byClient:{}, filter:'', error:false };
+let waAdmin = { byClient:{}, filter:'', error:false };
 
 // Nunca lança: erro vira waAdmin.error (a lista de clientes continua funcionando).
 async function loadAdminWaConnections(){
@@ -11171,7 +11160,7 @@ async function loadAdminWaConnections(){
   if(!r.ok){ waAdmin.error = true; return; }
   const byClient = {};
   ((r.data && r.data.connections) || []).forEach(c => { byClient[c.client_id] = c; });
-  waAdmin = { mode:(r.data && r.data.mode) || null, byClient, filter:waAdmin.filter, error:false };
+  waAdmin = { byClient, filter:waAdmin.filter, error:false };
 }
 
 function waAdminSetFilter(v){
@@ -11190,7 +11179,7 @@ function waAdminMatches(clientId){
 function waAdminBadgeHtml(id){
   if(waAdmin.error) return '';
   const c = waAdmin.byClient[id];
-  const inner = c ? waBadgeHtml(c.status, false) : '<span class="wa-badge wa-b-off">Não conectado</span>';
+  const inner = c ? waBadgeHtml(c.status) : '<span class="wa-badge wa-b-off">Não conectado</span>';
   return `<span id="wa-adm-badge-${id}">${inner}</span>`;
 }
 
@@ -11237,9 +11226,8 @@ function waAdminBlockInner(id){
   if(!c) return title + '<div style="font-size:13px;color:var(--muted)">WhatsApp não conectado.</div>';
   const f = c.failure;
   const failTxt = f ? `${f.code || '—'}${f.step ? ' (' + f.step + ')' : ''}${f.message ? ': ' + f.message : ''}` : '—';
-  const sim = waAdmin.mode === 'simulado';
   let h = title + `<div id="wa-adm-alert-${id}" class="form-alert" style="display:none" role="alert"></div>` +
-    waKv('Status', waBadgeHtml(c.status, sim)) +
+    waKv('Status', waBadgeHtml(c.status)) +
     waKv('Número', apuEsc(waFmtPhone(c.phone_e164))) +
     waKv('Nome de exibição', apuEsc(c.display_name || '—')) +
     waKv('Status do sender', apuEsc(c.sender_status || '—')) +
@@ -11265,7 +11253,7 @@ function waAdminRerender(id){
   const badge = document.getElementById(`wa-adm-badge-${id}`);
   if(badge){
     const c = waAdmin.byClient[id];
-    badge.innerHTML = c ? waBadgeHtml(c.status, false) : '<span class="wa-badge wa-b-off">Não conectado</span>';
+    badge.innerHTML = c ? waBadgeHtml(c.status) : '<span class="wa-badge wa-b-off">Não conectado</span>';
   }
 }
 
@@ -11283,7 +11271,6 @@ async function waAdminRefresh(id){
   if(btn){ btn.disabled = true; btn.textContent = 'Atualizando…'; }
   const r = await waRequest('POST', `/api/admin/whatsapp-connections/${encodeURIComponent(id)}/refresh`);
   if(r.ok && r.data && r.data.connection){
-    if(r.data.mode) waAdmin.mode = r.data.mode;
     waAdmin.byClient[id] = Object.assign({}, waAdmin.byClient[id], r.data.connection, { client_id:id });
     waAdminRerender(id);
     showToast('Status atualizado.');
