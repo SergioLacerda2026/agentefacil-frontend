@@ -10416,9 +10416,7 @@ const WA_ERR_TEXT = {
   migracao_pendente:                'Estamos atualizando o sistema. Tente de novo em alguns minutos.',
   sem_conexao:                      'Não há conexão para tentar de novo. Faça o passo a passo.',
   conexao_nao_pronta:               'A conexão ainda não está online.',
-  simulacao_sem_resposta:           'A simulação não respondeu a tempo. Tente de novo.',
   erro_interno:                     'Erro interno. Tente de novo; se persistir, fale com o suporte.',
-  nao_suportado_neste_modo:         'Esta ação só existe no modo de simulação.',
   conexao_ja_online:                'O WhatsApp já está conectado. Atualize a página para ver o status.',
   dados_invalidos:                  'Não recebemos os dados da Meta. Refaça o passo 3.',
 };
@@ -11410,7 +11408,6 @@ function waAdminBlockInner(id){
   const f = c.failure;
   const failTxt = f ? `${f.code || '—'}${f.step ? ' (' + f.step + ')' : ''}${f.message ? ': ' + f.message : ''}` : '—';
   const sim = waAdmin.mode === 'simulado';
-  const live = c.status !== 'desconectado'; // desconectado: só "Atualizar agora"
   let h = title + `<div id="wa-adm-alert-${id}" class="form-alert" style="display:none" role="alert"></div>` +
     waKv('Status', waBadgeHtml(c.status, sim)) +
     waKv('Número', apuEsc(waFmtPhone(c.phone_e164))) +
@@ -11425,22 +11422,10 @@ function waAdminBlockInner(id){
     waKv('Atualizado em', apuEsc(waFmtDate(c.updated_at))) +
     waKv('Criado em', apuEsc(waFmtDate(c.created_at))) +
     waKv('waba_id', apuEsc(waFmtAny(c.waba_id))) +
-    waKv('phone_number_id', apuEsc(waFmtAny(c.phone_number_id))) +
-    waKv('Subconta Twilio', apuEsc(waFmtAny(c.twilio_subaccount_sid))) +
-    waKv('Sender Twilio', apuEsc(waFmtAny(c.twilio_sender_sid)));
+    waKv('phone_number_id', apuEsc(waFmtAny(c.phone_number_id)));
   h += `<div class="wa-actions">
       <button type="button" class="btn btn-ghost btn-sm" id="wa-adm-refresh-${id}" onclick="waAdminRefresh('${id}')">Atualizar agora</button>
-      ${sim && live ? `<button type="button" class="btn btn-ghost btn-sm" id="wa-adm-disc-${id}" onclick="waAdminDisconnect('${id}')">Marcar como desconectado</button>` : ''}
     </div>`;
-  if(sim && live){
-    h += `<div style="margin-top:16px">
-        <div class="wa-adm-label">Simular mensagem recebida</div>
-        <input class="field" id="wa-adm-from-${id}" type="text" autocomplete="off" placeholder="De (opcional)" aria-label="De (opcional)" style="margin-bottom:8px">
-        <input class="field" id="wa-adm-body-${id}" type="text" autocomplete="off" placeholder="Mensagem" aria-label="Mensagem" style="margin-bottom:8px">
-        <button type="button" class="btn btn-accent btn-sm wa-btn-tall" id="wa-adm-sim-${id}" onclick="waAdminSimulate('${id}')">Simular mensagem</button>
-        <div id="wa-adm-reply-${id}"></div>
-      </div>`;
-  }
   return h;
 }
 
@@ -11474,44 +11459,6 @@ async function waAdminRefresh(id){
     showToast('Status atualizado.');
   }else{
     if(btn){ btn.disabled = false; btn.textContent = 'Atualizar agora'; }
-    waAdminAlert(id, waErrorText(r));
-  }
-}
-
-async function waAdminSimulate(id){
-  const bodyEl = document.getElementById(`wa-adm-body-${id}`);
-  const fromEl = document.getElementById(`wa-adm-from-${id}`);
-  const out = document.getElementById(`wa-adm-reply-${id}`);
-  const text = bodyEl ? bodyEl.value.trim() : '';
-  waAdminAlert(id, '');
-  if(!text){ waAdminAlert(id, 'Escreva a mensagem a simular.'); return; }
-  const payload = { body: text };
-  const from = fromEl ? fromEl.value.trim() : '';
-  if(from) payload.from = from;
-  const btn = document.getElementById(`wa-adm-sim-${id}`);
-  if(btn){ btn.disabled = true; btn.textContent = 'Enviando…'; }
-  const r = await waRequest('POST', `/api/admin/whatsapp-connections/${encodeURIComponent(id)}/simulate-inbound`, payload);
-  if(btn){ btn.disabled = false; btn.textContent = 'Simular mensagem'; }
-  if(r.ok){
-    if(out) out.innerHTML = `<div class="wa-adm-reply"><b>Resposta do agente:</b><br>${apuEsc(r.data && r.data.reply != null ? r.data.reply : '—')}</div>`;
-  }else{
-    if(out) out.innerHTML = '';
-    waAdminAlert(id, r.code === 'conexao_nao_pronta' ? 'A conexão precisa estar online para simular uma mensagem.' : waErrorText(r));
-  }
-}
-
-async function waAdminDisconnect(id){
-  if(!confirm('Marcar este número como desconectado? Isto só existe no modo de simulação.')) return;
-  const btn = document.getElementById(`wa-adm-disc-${id}`);
-  if(btn){ btn.disabled = true; btn.textContent = 'Desconectando…'; }
-  const r = await waRequest('POST', `/api/admin/whatsapp-connections/${encodeURIComponent(id)}/disconnect`);
-  if(r.ok && r.data && r.data.connection){
-    if(r.data.mode) waAdmin.mode = r.data.mode;
-    waAdmin.byClient[id] = Object.assign({}, waAdmin.byClient[id], r.data.connection, { client_id:id });
-    waAdminRerender(id);
-    showToast('Número marcado como desconectado.');
-  }else{
-    if(btn){ btn.disabled = false; btn.textContent = 'Marcar como desconectado'; }
     waAdminAlert(id, waErrorText(r));
   }
 }
