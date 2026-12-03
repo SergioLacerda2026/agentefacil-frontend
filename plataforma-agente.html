@@ -1595,13 +1595,13 @@ label.field-label{display:block}
         <div class="card-head">
           <div>
             <div class="card-title">🏷️ Custos dos fornecedores</div>
-            <div class="card-desc">Preços que a apuração usa (Anthropic, Twilio e Meta) e se conferem com o site de cada fornecedor</div>
+            <div class="card-desc">Preços que a apuração usa (Anthropic e Meta) e se conferem com o site de cada fornecedor</div>
           </div>
         </div>
         <div style="padding:20px 22px">
           <div id="apu-sup-error" class="form-alert" style="display:none"></div>
           <div id="apu-sup-msg" class="form-alert" style="display:none"></div>
-          <div class="apu-muted" style="margin-bottom:14px"><b>Como o custo é calculado:</b> custo por mensagem = PTAX × (IA + Twilio + Meta) ÷ linhas de WhatsApp.
+          <div class="apu-muted" style="margin-bottom:14px"><b>Como o custo é calculado:</b> custo por mensagem = PTAX × (IA + Meta) ÷ linhas de WhatsApp. Apurações antigas podem mostrar também a linha da Twilio.
             <br>PTAX é a cotação do dólar; linhas de WhatsApp são as mensagens recebidas e enviadas no período.</div>
           <div id="apu-sup-weight" style="margin-bottom:14px"></div>
           <div id="apu-sup-list"><div class="apu-muted">Carregando…</div></div>
@@ -7727,9 +7727,13 @@ function apuSrcTag(text){
 }
 const apuSection = (title, body, open) => body ? `<details class="apu-det"${open ? ' open' : ''}><summary>${title}</summary><div class="apu-det-body">${body}</div></details>` : '';
 
+// Apurações antigas foram gravadas com components.twilio; as novas não têm. O bloco da Twilio só existe quando ela veio.
+const apuHasTwilio = c => !!c && typeof c === 'object' && !!c.twilio && typeof c.twilio === 'object';
+
 function apuComponentsHtml(c){
   if(!c || typeof c !== 'object') return '';
-  const ia = c.ia || {}, tw = c.twilio || {}, me = c.meta || {};
+  const hasTw = apuHasTwilio(c);
+  const ia = c.ia || {}, tw = hasTw ? c.twilio : {}, me = c.meta || {};
   const block = (title, usd, brl, inner) => `<div class="apu-block"><div class="apu-block-title"><span>${title}</span><b>${apuUSD(usd)} = ${apuBRL(brl)}</b></div>${inner}</div>`;
 
   let iaHtml = apuRow('Tokens', apuSrcTag(ia.sources && ia.sources.tokens)) + apuRow('Preço por milhão de tokens', apuSrcTag(ia.sources && ia.sources.price));
@@ -7739,9 +7743,12 @@ function apuComponentsHtml(c){
         `<div class="apu-muted">${apuEsc(APU_TOKEN_CAT[cat] || cat)}: ${apuInt(v.tokens)} tokens × ${apuUSD(v.price_usd_per_mtok)}/Mtok = ${apuUSD(v.usd)}</div>`).join('') + `</div>`;
   });
 
-  let twHtml = apuRow('Mensagens (linhas de WhatsApp)', `${apuInt(c.lines)} ${apuSrcTag(tw.sources && tw.sources.lines)}`) +
-    apuRow('Tarifa por mensagem', `${apuUSD(tw.per_message_usd)} ${apuSrcTag(tw.sources && tw.sources.price)}`);
-  if(tw.note) twHtml += `<div class="apu-warn">${apuEsc(tw.note)}</div>`;
+  let twHtml = '';
+  if(hasTw){
+    twHtml = apuRow('Mensagens (linhas de WhatsApp)', `${apuInt(c.lines)} ${apuSrcTag(tw.sources && tw.sources.lines)}`) +
+      apuRow('Tarifa por mensagem', `${apuUSD(tw.per_message_usd)} ${apuSrcTag(tw.sources && tw.sources.price)}`);
+    if(tw.note) twHtml += `<div class="apu-warn">${apuEsc(tw.note)}</div>`;
+  }
 
   let meHtml = apuRow('Cobrança ativa no período', me.active ? 'sim' : 'não') +
     apuRow('Tarifa vigente desde', apuDateTime(me.cutoff)) +
@@ -7764,7 +7771,7 @@ function apuComponentsHtml(c){
     apuRow('Resultado = total em R$ ÷ linhas', apuBRL(c.result_brl_per_line));
 
   return block('IA (Anthropic)', ia.usd, ia.brl, iaHtml) +
-    block('Twilio', tw.usd, tw.brl, twHtml) +
+    (hasTw ? block('Twilio', tw.usd, tw.brl, twHtml) : '') +
     block('Meta (WhatsApp)', me.usd, me.brl, meHtml) +
     block('Total', c.total_usd, c.total_brl, totalHtml);
 }
@@ -7857,7 +7864,7 @@ function renderApuracaoRun(run){
       (canApply ? `<button type="button" class="btn btn-accent btn-sm apu-btn" onclick="applyApuracaoRun('${apuEsc(run.id)}','card',this)">Aplicar esta sugestão</button>` : '') +
       `</div>`;
   }
-  h += apuSection('Componentes do custo (IA, Twilio, Meta)', apuComponentsHtml(run.components), true) +
+  h += apuSection(`Componentes do custo (${apuHasTwilio(run.components) ? 'IA, Twilio, Meta' : 'IA, Meta'})`, apuComponentsHtml(run.components), true) +
     apuSection('Entradas da apuração', apuInputsHtml(run.inputs), false) +
     apuSection('Constantes usadas', apuConstantsHtml(run.constants_used, run.verification), false) +
     apuSection('Limitações e incertezas', apuLimitationsHtml(run.limitations), true);
@@ -8120,11 +8127,13 @@ let apuWeightReq = 0;       // descarta respostas antigas de /runs/:id
 
 const APU_SUPPLIERS = [
   ['anthropic', 'IA — Anthropic (Claude)'],
-  ['twilio', 'Twilio (envio e recebimento no WhatsApp)'],
   ['meta', 'Meta (WhatsApp Business)'],
 ];
+// Notas fixas por modelo (id exato nas constantes). O painel não sabe qual modelo roda em produção: não afirma isso.
+const APU_MODEL_NOTE = {
+  'claude-sonnet-4-6': 'histórico (usado nas apurações de outubro e novembro)',
+};
 // Chaves = identificadores das constantes (não são valores de custo).
-const APU_KEY_TWILIO = 'twilio:whatsapp:per_message';
 const APU_KEY_META_RATE = 'meta:whatsapp:service_per_message_usd';
 const APU_KEY_META_TIER = 'meta:whatsapp:service_free_tier';
 const APU_ANTHROPIC_KEY = /^anthropic:(.+):(input|output|cache_write_5m|cache_write_1h|cache_read)$/;
@@ -8205,7 +8214,9 @@ function apuWeightHtml(){
   if(w.error) return `<div class="apu-block">${title('Peso na última apuração real')}<div class="apu-muted">Não foi possível carregar o detalhamento da última apuração. <button type="button" class="btn btn-ghost btn-sm apu-btn" onclick="apuLoadWeight(apuStatus && apuStatus.last_concluded_run)">Tentar de novo</button></div></div>`;
   const run = w.run, c = run.components || {};
   const lines = apuNum(c.lines);
-  const parts = [['IA (Anthropic)', c.ia], ['Twilio', c.twilio], ['Meta', c.meta]];
+  const parts = [['IA (Anthropic)', c.ia]];
+  if(apuHasTwilio(c)) parts.push(['Twilio', c.twilio]);   // só nas apurações antigas
+  parts.push(['Meta', c.meta]);
   const brl = parts.map(([, p]) => apuNum(p && p.brl) || 0);
   const pct = apuPercents(brl);
   const rows = parts.map(([label], i) => apuRow(label,
@@ -8251,15 +8262,14 @@ function apuSupBlockHtml(label, key, list, openKeys){
     list.forEach(c => { const m = APU_ANTHROPIC_KEY.exec(c.key); if(m){ (models[m[1]] = models[m[1]] || {})[m[2]] = c; } });
     const inUse = apuModelsInUse();
     const names = Object.keys(models).sort();
-    summary += `<div class="apu-muted">Modelo em uso: ${inUse && inUse.length ? apuEsc(inUse.join(', ')) : '— (aparece depois da primeira apuração real)'}</div>`;
+    const mes = apuWeight && apuWeight.run ? apuMonth(apuWeight.run.month) : '';
+    summary += `<div class="apu-muted">Modelos da última apuração real: ${inUse && inUse.length ? apuEsc(inUse.join(', ')) : '— (aparece depois da primeira apuração real)'}</div>`;
     summary += names.length ? names.map(n => {
-      const tag = inUse ? (inUse.includes(n) ? '<span class="tag tag-green">em uso</span>' : '<span class="tag tag-gray">não usado na última apuração</span>') : '';
-      return `<div class="apu-sub"><div class="apu-const-top">${apuEsc(n)} ${tag}</div>` +
+      const tag = inUse ? (inUse.includes(n) ? `<span class="tag tag-green">usado na apuração de ${apuEsc(mes)}</span>` : `<span class="tag tag-gray">não usado na apuração de ${apuEsc(mes)}</span>`) : '';
+      const note = Object.prototype.hasOwnProperty.call(APU_MODEL_NOTE, n) ? `<span class="tag tag-gray">${apuEsc(APU_MODEL_NOTE[n])}</span>` : '';
+      return `<div class="apu-sub"><div class="apu-const-top">${apuEsc(n)} ${tag}${note}</div>` +
         APU_TOKEN_ROWS.map(([cat, lab]) => { const c = models[n][cat]; return apuRow(lab, c ? apuEsc(apuConstText(c)) : '—'); }).join('') + `</div>`;
     }).join('') : apuRow('Preços por milhão de tokens', '—');
-  }else if(key === 'twilio'){
-    const c = list.find(x => x.key === APU_KEY_TWILIO);
-    summary += apuRow('Tarifa por mensagem', c ? apuEsc(apuConstText(c)) : '—');
   }else if(key === 'meta'){
     const rate = list.find(x => x.key === APU_KEY_META_RATE), tier = list.find(x => x.key === APU_KEY_META_TIER);
     const from = (rate && rate.effective_from) || (tier && tier.effective_from) || null;
