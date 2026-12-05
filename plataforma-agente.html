@@ -444,6 +444,9 @@ textarea.field{resize:vertical;min-height:80px}
 .apu-const.bad-amber{background:var(--amber-l);border-color:#FCD34D}
 .apu-const.bad-red{background:var(--red-l);border-color:#FCA5A5}
 .apu-need-attn{color:#92400E;font-weight:600}
+.cc-btn:disabled{opacity:.55;cursor:not-allowed}
+.cc-sub{font-size:12px;font-weight:600;color:var(--ink);margin:14px 0 4px}
+.cc-total{border-top:1px solid var(--border);margin-top:4px;padding-top:6px}
 
 /* ── WHATSAPP (conexão do número do cliente) ── */
 .wa-badge{display:inline-block;font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;white-space:nowrap}
@@ -1609,6 +1612,38 @@ label.field-label{display:block}
             <button type="button" class="btn btn-ghost apu-btn" id="btn-verify-sup" onclick="verifyCostConstants()">Só verificar fornecedores</button>
           </div>
           <div class="apu-progress" id="apu-sup-progress" role="status"><span class="apu-spin"></span><span>Conferindo os preços nos sites dos fornecedores… normalmente leva cerca de 10 segundos, mas pode levar mais de 1 minuto. Não feche esta tela.</span></div>
+        </div>
+      </div>
+
+      <!-- Custo mensal de um cliente no teto do plano (GET /api/admin/client-cost/latest) -->
+      <div class="card" id="cc-card" style="max-width:860px;margin-top:16px">
+        <div class="card-head">
+          <div>
+            <div class="card-title">👥 Custo por cliente</div>
+            <div class="card-desc">Custo mensal de um cliente no teto do plano</div>
+          </div>
+        </div>
+        <div style="padding:20px 22px">
+          <div id="cc-wait" class="apu-muted" style="display:none;font-size:13px">Custo por cliente: aguardando a atualização do servidor e do banco.</div>
+          <div id="cc-body">
+            <div id="cc-error" class="form-alert" style="display:none"></div>
+            <div id="cc-loading" class="apu-muted">Carregando…</div>
+            <div id="cc-latest"></div>
+            <div class="apu-actions" style="margin-top:14px">
+              <button type="button" class="btn btn-accent apu-btn cc-btn" id="btn-cc-apurar" onclick="ccApurar(false)">Apurar mês anterior</button>
+              <button type="button" class="btn btn-ghost apu-btn cc-btn" id="btn-cc-simular" onclick="ccApurar(true)">Simular mês atual</button>
+            </div>
+            <div class="apu-progress" id="cc-progress" role="status"><span class="apu-spin"></span><span id="cc-progress-text">Calculando… isso pode levar mais de 1 minuto. Não feche esta tela.</span></div>
+            <div id="cc-sim" style="margin-top:18px"></div>
+            <details class="apu-det" id="cc-params-det" style="margin-top:16px">
+              <summary>Premissas do cálculo</summary>
+              <div class="apu-det-body">
+                <div id="cc-params-alert" class="form-alert" style="display:none"></div>
+                <div id="cc-params-fields"></div>
+                <button type="button" class="btn btn-accent apu-btn cc-btn" id="btn-cc-params" onclick="ccSaveParams()" style="width:100%">Salvar premissas</button>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
     </div>
@@ -3586,14 +3621,14 @@ const statusItems = [
   {icon:'🟢', label:'Agente respondendo', val:'Ativo'},
   {icon:'📄', label:'Base de conhecimento', val:'—', id:'kb-status'},
   {icon:'📅', label:'Agendamento automático', val:'Ativado'},
-  {icon:'🔔', label:'Lembrete 1h antes', val:'Ativado'},
+  {icon:'🔔', label:'Lembrete de consulta', val:'Ativado'},
   {icon:'⚠️', label:'Triagem por urgência', val:'Ativado'},
 ];
 const sl = document.getElementById('status-list');
 statusItems.forEach(s=>{
   const row = document.createElement('div');
-  row.style.cssText='display:flex;justify-content:space-between;align-items:center;font-size:13px';
-  row.innerHTML=`<span>${s.icon} ${s.label}</span><span style="font-weight:600;color:var(--muted)" ${s.id?`id="${s.id}"`:''}>${s.val}</span>`;
+  row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px';
+  row.innerHTML=`<span style="min-width:0">${s.icon} ${s.label}</span><span style="font-weight:600;color:var(--muted);white-space:nowrap;flex-shrink:0" ${s.id?`id="${s.id}"`:''}>${s.val}</span>`;
   sl.appendChild(row);
 });
 
@@ -3873,7 +3908,7 @@ function clearConversations(){
 // ── FEATURES ──
 const feats=[
   {key:'agendamento_automatico', l:'Agendamento automático',s:'IA agenda sem intervenção',on:true},
-  {key:'lembrete_1h', l:'Lembrete 1h antes',s:'Mensagem automática ao cliente',on:true},
+  {key:'lembrete_1h', l:'Lembrete de consulta',s:'Mensagem automática ao cliente',on:true},
   {key:'triagem_urgencia', l:'Triagem por urgência',s:'Detecta pedidos urgentes e notifica',on:true},
   {key:'pesquisa_satisfacao', l:'Pesquisa de satisfação',s:'Mensagem automática pós-atendimento',on:false},
 ];
@@ -3882,8 +3917,14 @@ const feats=[
 let loadedFeatures = {};
 const fl=document.getElementById('feat-list');
 feats.forEach(f=>{
-  fl.innerHTML+=`<div class="toggle-row"><div><div class="toggle-label">${f.l}</div><div class="toggle-sub">${f.s}</div></div><div class="toggle ${f.on?'on':''}" data-feature-key="${f.key}" onclick="this.classList.toggle('on')"></div></div>`;
+  fl.innerHTML+=`<div class="toggle-row"><div style="min-width:0"><div class="toggle-label">${f.l}</div><div class="toggle-sub">${f.s}</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:12px"><span class="toggle-state" style="font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap"></span><div class="toggle ${f.on?'on':''}" data-feature-key="${f.key}" onclick="this.classList.toggle('on');featSyncState(this)"></div></div></div>`;
 });
+// Texto "Ativado"/"Desativado" ao lado de cada interruptor: o estado nunca depende só da cor.
+function featSyncState(el){
+  const s = el.parentElement && el.parentElement.querySelector('.toggle-state');
+  if(s) s.textContent = el.classList.contains('on') ? 'Ativado' : 'Desativado';
+}
+document.querySelectorAll('[data-feature-key]').forEach(featSyncState);
 
 // ── CONFIGURAÇÕES: carregar e salvar via backend (Supabase) ──
 // welcome_message não aparece mais na tela (o backend não envia boas-vindas); o valor
@@ -3903,6 +3944,7 @@ async function loadSettingsFromServer(){
       const key = el.getAttribute('data-feature-key');
       const on = !!settings.features?.[key];
       el.classList.toggle('on', on);
+      featSyncState(el);
     });
     handoffCfgApply(settings);
     const nameDisplay = document.getElementById('agent-name-display');
@@ -7575,6 +7617,7 @@ async function loadPricingConfig(){
     validatePricingForm();
     loadApuracaoStatus({ sync:true });
     loadCostConstants();
+    ccLoad();
   }catch(e){
     console.error('[loadPricingConfig] erro:', e);
     if(loadingEl) loadingEl.textContent = 'Não foi possível carregar os valores atuais.';
@@ -8114,6 +8157,251 @@ async function openApuracaoRun(id){
     apuShowError('cost', 'Não foi possível conectar ao servidor.', () => openApuracaoRun(id));
   }finally{
     apuSetBusy(false);
+  }
+}
+
+// ── CUSTO POR CLIENTE (card da tela Preços) ──
+// GET /api/admin/client-cost/latest → { latest, ia_base, params }; GET/PATCH .../params → { params };
+// POST .../apurar → { run } (corpo vazio = mês anterior; { dry_run:true } = simulação do mês atual, não grava).
+// Números podem vir como texto: tudo passa por Number() (apuNum). A variação (variation_pct) vem pronta do servidor.
+// 404 ou 503 migracao_pendente: o card mostra só a frase de espera, sem erro e sem botões.
+const CC_PARAM_FIELDS = [
+  ['ia_overhead_pct', 'Acréscimo sobre a IA (%)', '0.01'],
+  ['tax_pct', 'Imposto (%)', '0.01'],
+  ['asaas_fee_brl', 'Tarifa do Asaas (R$)', '0.01'],
+  ['fixed_costs_brl', 'Custos fixos mensais (R$)', '0.01'],
+  ['responses_per_client', 'Respostas por cliente no teto', '1'],
+  ['ia_usd_per_response_default', 'Custo da IA por resposta da planilha (US$)', 'any'],
+  ['fx_override_brl', 'Câmbio manual (R$ por US$) — vazio = cotação do dia', 'any'],
+];
+const CC_IA_BASE_TEXT = {
+  medido: 'Medido nas respostas do mês',
+  anterior: 'Medido na apuração anterior',
+  planilha: 'Estimativa da planilha de custos',
+};
+let ccBusy = false;
+let ccParams = null;       // últimas premissas do servidor
+let ccReq = 0;             // descarta respostas antigas de /latest
+
+const ccBRL = v => apuNum(v) === null ? '—' : 'R$ ' + apuFmt(v, 2, 2);
+const ccPct = v => apuNum(v) === null ? '—' : apuFmt(v, 1, 2) + '%';
+
+function ccSetWaiting(on){
+  const w = document.getElementById('cc-wait'), b = document.getElementById('cc-body');
+  if(w) w.style.display = on ? 'block' : 'none';
+  if(b) b.style.display = on ? 'none' : 'block';
+}
+function ccShowError(msg){
+  const el = document.getElementById('cc-error');
+  if(!el) return;
+  el.className = 'form-alert error';
+  el.textContent = '✕ ' + msg;
+  el.style.display = 'block';
+}
+function ccClearError(){
+  const el = document.getElementById('cc-error');
+  if(el){ el.style.display = 'none'; el.textContent = ''; }
+}
+const ccIsPending = (res, data) => res.status === 404 || (res.status === 503 && data && data.code === 'migracao_pendente');
+
+// Texto da origem do custo da IA: 1º o da própria apuração (run.inputs.ia_base.label), 2º o de /latest (ia_base.label),
+// 3º o texto fixo pelo run.ia_base ('medido' | 'anterior' | 'planilha').
+function ccIaText(run, iaBase){
+  const own = run && run.inputs && run.inputs.ia_base;
+  if(own && own.label) return String(own.label);
+  if(iaBase && iaBase.label) return String(iaBase.label);
+  const src = run && run.ia_base;
+  return CC_IA_BASE_TEXT[typeof src === 'string' ? src : ''] || '—';
+}
+
+// Uma apuração (oficial ou simulada) em linhas de texto. Nada é indicado só por cor.
+function ccRunHtml(run, iaBase){
+  if(!run) return '';
+  if(run.status === 'falhou'){
+    return `<div class="apu-fail">✕ A apuração não foi concluída: ${apuEsc(run.failure_reason || 'motivo não informado')}</div>`;
+  }
+  const comp = run.components || {};
+  const fx = (run.inputs && run.inputs.fx) || {};
+  const fxSrc = fx.source === 'manual' ? 'manual' : fx.source === 'ptax' ? 'PTAX' : (fx.source || '—');
+  const fxDate = /^\d{4}-\d{2}-\d{2}/.test(String(fx.quote_date || '')) ? `, cotação de ${apuDate(fx.quote_date)}` : '';
+  const fixed = comp.fixed || {};
+  const divisor = apuNum(fixed.divisor);
+  const fixedDetail = apuNum(fixed.total_brl) !== null && divisor !== null
+    ? `<br><span class="apu-muted">${ccBRL(fixed.total_brl)} ÷ ${apuInt(divisor)} (clientes ativos: ${apuInt(run.active_clients)})</span>` : '';
+  const taxPct = comp.tax && apuNum(comp.tax.pct) !== null ? ` (${ccPct(comp.tax.pct)})` : '';
+  const margin = apuNum(run.margin_brl);
+  const marginLabel = margin !== null && margin < 0 ? 'Falta' : 'Sobra';
+  const marginTxt = margin === null ? '—' : `${ccBRL(Math.abs(margin))} (${ccPct(run.margin_pct)} do preço)`;
+  const v = apuNum(run.variation_pct);
+  const varTxt = v === null ? 'primeira apuração'
+    : v > 0 ? `+${apuFmt(v, 1, 2)}% (subiu)` : v < 0 ? `−${apuFmt(Math.abs(v), 1, 2)}% (caiu)` : '0% (sem variação)';
+  let h = `<div class="apu-run-head">${apuTag(APU_RUN_STATUS, run.status)}</div>` +
+    apuRow('Mês apurado', apuMonth(run.month)) +
+    apuRow('Preço do plano usado', ccBRL(run.price_used_brl)) +
+    apuRow('Dólar usado', `R$ ${apuFmt(run.fx_rate, 4, 4)} <span class="apu-muted">(origem: ${apuEsc(fxSrc)}${apuEsc(fxDate)})</span>`) +
+    `<div class="cc-sub">Custo por cliente</div>` +
+    apuRow('IA', ccBRL(run.ia_brl)) +
+    apuRow('Asaas', ccBRL(run.asaas_brl)) +
+    apuRow('Imposto' + taxPct, ccBRL(run.tax_brl)) +
+    apuRow('Custos fixos rateados', ccBRL(run.fixed_share_brl) + fixedDetail) +
+    `<div class="cc-total">${apuRow('Custo total', ccBRL(run.total_cost_brl))}</div>` +
+    apuRow(marginLabel, marginTxt) +
+    apuRow('Variação do custo total vs. mês anterior', apuEsc(varTxt)) +
+    `<div class="cc-sub">De onde veio o custo da IA</div><div class="apu-muted">${apuEsc(ccIaText(run, iaBase))}</div>`;
+  const lim = apuLimitationsHtml(run.limitations);
+  if(lim) h += `<div class="cc-sub">Limitações</div>` + lim;
+  return h;
+}
+
+function ccRenderLatest(latest, iaBase){
+  const el = document.getElementById('cc-latest');
+  if(!el) return;
+  el.innerHTML = latest
+    ? ccRunHtml(latest, iaBase)
+    : `<div class="apu-muted" style="font-size:13px">Ainda não há apuração. Use o botão Apurar mês anterior.</div>`;
+}
+
+function ccRenderParams(params){
+  ccParams = params || {};
+  const box = document.getElementById('cc-params-fields');
+  if(!box) return;
+  box.innerHTML = CC_PARAM_FIELDS.map(([k, label, step]) => {
+    const val = ccParams[k] === null || ccParams[k] === undefined ? '' : String(ccParams[k]);
+    return `<div class="field-group"><label class="field-label" for="cc-p-${k}" style="display:block">${apuEsc(label)}</label>` +
+      `<input class="field" id="cc-p-${k}" type="number" inputmode="decimal" step="${step}" min="0" value="${apuEsc(val)}"></div>`;
+  }).join('');
+}
+
+function ccParamsAlert(msg, kind){
+  const el = document.getElementById('cc-params-alert');
+  if(!el) return;
+  if(!msg){ el.style.display = 'none'; el.textContent = ''; el.className = 'form-alert'; return; }
+  el.className = 'form-alert ' + kind;
+  el.textContent = (kind === 'error' ? '✕ ' : '✓ ') + msg;
+  el.style.display = 'block';
+}
+
+function ccSetButtons(on){
+  document.querySelectorAll('.cc-btn').forEach(b => { b.disabled = on; });
+}
+
+async function ccLoad(){
+  const req = ++ccReq;
+  ccClearError();
+  const loading = document.getElementById('cc-loading');
+  if(loading) loading.style.display = 'block';
+  try{
+    const res = await apiFetch('/api/admin/client-cost/latest');
+    const data = await res.json().catch(() => ({}));
+    if(req !== ccReq) return;
+    if(res.status === 401) return;
+    if(ccIsPending(res, data)){ ccSetWaiting(true); return; }
+    ccSetWaiting(false);
+    if(!res.ok){ ccShowError((data && data.error) || `Erro ${res.status}`); return; }
+    ccRenderLatest(data.latest || null, data.ia_base || null);
+    if(data.params) ccRenderParams(data.params); else await ccLoadParams();
+  }catch(e){
+    console.error('[ccLoad] erro:', e);
+    if(req !== ccReq) return;
+    ccSetWaiting(false);
+    ccShowError('Não foi possível conectar ao servidor.');
+  }finally{
+    if(req === ccReq && loading) loading.style.display = 'none';
+  }
+}
+
+async function ccLoadParams(){
+  try{
+    const res = await apiFetch('/api/admin/client-cost/params');
+    const data = await res.json().catch(() => ({}));
+    if(res.ok && data.params) ccRenderParams(data.params);
+    else if(res.status !== 401 && !ccIsPending(res, data)) ccParamsAlert((data && data.error) || `Erro ${res.status}`, 'error');
+  }catch(e){
+    console.error('[ccLoadParams] erro:', e);
+    ccParamsAlert('Não foi possível conectar ao servidor.', 'error');
+  }
+}
+
+async function ccApurar(dry){
+  if(ccBusy) return;
+  ccBusy = true;
+  ccClearError();
+  ccSetButtons(true);
+  const prog = document.getElementById('cc-progress'), sim = document.getElementById('cc-sim');
+  document.getElementById('cc-progress-text').textContent = dry ? 'Simulando o mês atual… Não feche esta tela.' : 'Apurando o mês anterior… isso pode levar mais de 1 minuto. Não feche esta tela.';
+  prog.style.display = 'flex';
+  if(sim) sim.innerHTML = '';
+  try{
+    const opts = dry
+      ? { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dry_run:true }) }
+      : { method:'POST' };
+    const res = await apiFetch('/api/admin/client-cost/apurar', opts);
+    const data = await res.json().catch(() => ({}));
+    if(res.status === 401) return;
+    if(ccIsPending(res, data)){ ccSetWaiting(true); return; }
+    if(!res.ok){ ccShowError((data && data.error) || `Erro ${res.status}`); return; }
+    const run = data.run;
+    if(!run){ ccShowError('Resposta inesperada do servidor.'); return; }
+    if(dry || run.status === 'falhou'){
+      // Simulação e falha ficam num quadro à parte: a última apuração oficial acima não é substituída.
+      sim.innerHTML = `<div class="apu-block"><div class="apu-block-title"><span>${dry ? 'Simulação (não substitui a apuração oficial)' : 'Resultado da apuração'}</span></div>${ccRunHtml(run, null)}</div>`;
+      showToast(run.status === 'falhou' ? '⚠ A apuração não foi concluída' : '✓ Simulação pronta');
+    }else{
+      showToast('✓ Apuração concluída');
+      await ccLoad();
+    }
+  }catch(e){
+    console.error('[ccApurar] erro:', e);
+    ccShowError('Não foi possível conectar ao servidor.');
+  }finally{
+    ccBusy = false;
+    ccSetButtons(false);
+    prog.style.display = 'none';
+  }
+}
+
+async function ccSaveParams(){
+  if(ccBusy || !ccParams) return;
+  ccParamsAlert('', '');
+  const patch = {};
+  for(const [k] of CC_PARAM_FIELDS){
+    const raw = (document.getElementById('cc-p-' + k).value || '').trim();
+    const old = apuNum(ccParams[k]);
+    if(raw === ''){
+      if(k !== 'fx_override_brl'){ ccParamsAlert('Preencha todos os campos, exceto o câmbio manual.', 'error'); return; }
+      if(old !== null) patch[k] = null;
+      continue;
+    }
+    const n = Number(raw.replace(',', '.'));
+    if(!Number.isFinite(n)){ ccParamsAlert('Use só números nos campos.', 'error'); return; }
+    if(n !== old) patch[k] = n;
+  }
+  if(!Object.keys(patch).length){ ccParamsAlert('Nenhuma premissa foi alterada.', 'error'); return; }
+  ccBusy = true;
+  ccSetButtons(true);
+  const btn = document.getElementById('btn-cc-params');
+  const label = btn.textContent;
+  btn.textContent = 'Salvando…';
+  try{
+    const res = await apiFetch('/api/admin/client-cost/params', {
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(patch),
+    });
+    const data = await res.json().catch(() => ({}));
+    if(res.status === 401) return;
+    if(ccIsPending(res, data)){ ccSetWaiting(true); return; }
+    if(!res.ok){ ccParamsAlert((data && data.error) || `Erro ${res.status}`, 'error'); return; }
+    if(data.params) ccRenderParams(data.params);
+    ccParamsAlert('Premissas salvas. Valem a partir da próxima apuração.', 'success');
+    showToast('✓ Premissas do custo por cliente salvas');
+  }catch(e){
+    console.error('[ccSaveParams] erro:', e);
+    ccParamsAlert('Não foi possível conectar ao servidor.', 'error');
+  }finally{
+    ccBusy = false;
+    ccSetButtons(false);
+    btn.textContent = label;
   }
 }
 
