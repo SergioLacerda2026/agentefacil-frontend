@@ -334,6 +334,13 @@ textarea.field{resize:vertical;min-height:80px}
 .toggle.on::after{left:21px}
 .toggle::before{content:'✗';position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:700;color:var(--muted);line-height:1}
 .toggle.on::before{content:'✓';right:auto;left:7px;color:#fff}
+/* Interruptor "Não pagante" (ficha do cliente): botão de verdade; o estado é dito em texto ao lado. */
+button.toggle.np-switch{border:0;padding:0;margin-top:0;font:inherit}
+button.toggle.np-switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
+.np-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.np-state{font-size:13px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.np-tag{font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--ink);border:1px solid var(--border);white-space:nowrap}
 
 /* ── TEST CHAT ── */
 .test-layout{display:grid;grid-template-columns:1fr 380px;gap:20px;height:calc(100vh - 190px);height:calc(100dvh - 190px)}
@@ -6399,6 +6406,7 @@ function renderClientsList(){
       </div>
       <div class="client-row-badges" style="display:flex;align-items:center;gap:8px">
         ${waAdminBadgeHtml(c.id)}
+        <span id="np-badge-${apuEsc(c.id)}" style="display:contents">${npBadgeHtml(c)}</span>
         ${c.desistencia_at ? `<span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--ink);border:1px solid var(--border)">⛔ Desistiu em ${fmtBillDate(c.desistencia_at)}</span>` : ''}
         <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:${c.active?'var(--green-l)':'var(--bg)'};color:${c.active?'var(--green)':'var(--muted)'}">${c.active?'Ativo':'Inativo'}</span>
         <span style="font-size:11px;color:var(--light)">${open?'▾':'→'}</span>
@@ -6421,6 +6429,105 @@ function toggleClient(id){
 function selectClient(id){
   expandedClientId = id;
   renderClientsList();
+}
+
+// ── NÃO PAGANTE (teste ou cortesia) — PATCH /api/admin/clients/:id/non-paying { non_paying } ──
+// Só tira o cliente do divisor do rateio dos custos fixos do "Custo por cliente". Não muda cobrança nem atendimento.
+// O estado mostrado é sempre o que o servidor devolveu; durante a chamada o interruptor não muda e diz "Salvando…".
+function npDate(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { timeZone:'America/Sao_Paulo' });
+}
+function npBadgeHtml(c){
+  return c.non_paying ? '<span class="np-tag">Não pagante</span>' : '';
+}
+function npBlockHtml(c){
+  const id = c.id, on = !!c.non_paying;
+  const busy = busyKeys.has('nonpay:' + id);
+  const since = on ? npDate(c.non_paying_set_at) : '';
+  const stateTxt = busy ? `<span class="busy-spin" aria-hidden="true"></span>Salvando…` : (on ? 'Não pagante' : 'Pagante');
+  return `<div id="np-wrap-${apuEsc(id)}" style="border-top:1px solid var(--border);padding-top:16px">
+    <div id="np-label-${apuEsc(id)}" style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Não pagante (teste ou cortesia)</div>
+    <div id="np-alert-${apuEsc(id)}" class="form-alert" role="alert" style="display:none"></div>
+    <div class="np-row">
+      <button type="button" class="toggle np-switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-labelledby="np-label-${apuEsc(id)}"${busy ? ' aria-disabled="true" aria-busy="true"' : ''} onclick="npToggle(${convJsArg(id)})"></button>
+      <span class="np-state" aria-live="polite">${stateTxt}</span>
+    </div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px">Este cliente fica fora do rateio dos custos fixos no "Custo por cliente". A cobrança, o atendimento e a medição do custo da IA não mudam.</div>
+    ${since ? `<div style="font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px">Marcado em ${since}.</div>` : ''}
+  </div>`;
+}
+function npRefresh(id){
+  const c = platformClients.find(x => x.id === id);
+  if(!c) return;
+  const wrap = document.getElementById('np-wrap-' + id);
+  if(wrap){
+    // o alerta (erro ou sucesso) sobrevive ao redesenho
+    const prev = document.getElementById('np-alert-' + id);
+    const keep = prev && prev.style.display !== 'none' ? { cls:prev.className, txt:prev.textContent } : null;
+    wrap.outerHTML = npBlockHtml(c);
+    if(keep){ const a = document.getElementById('np-alert-' + id); a.className = keep.cls; a.textContent = keep.txt; a.style.display = 'block'; }
+  }
+  const badge = document.getElementById('np-badge-' + id);
+  if(badge) badge.innerHTML = npBadgeHtml(c);
+}
+function npAlert(id, msg, kind){
+  const a = document.getElementById('np-alert-' + id);
+  if(!a) return;
+  if(!msg){ a.style.display = 'none'; a.textContent = ''; a.className = 'form-alert'; return; }
+  a.className = 'form-alert ' + kind;
+  a.textContent = (kind === 'error' ? '✕ ' : '✓ ') + msg;
+  a.style.display = 'block';
+}
+async function npToggle(id){
+  const c = platformClients.find(x => x.id === id);
+  if(!c) return;
+  if(busyKeys.has('nonpay:' + id)) return;   // clique duplo: ignorado
+  const target = !c.non_paying;
+  await withBusy('nonpay:' + id, null, 'Salvando…', () => npWork(id, target), { state:true });
+  npRefresh(id);
+}
+async function npWork(id, target){
+  const c = platformClients.find(x => x.id === id);
+  npAlert(id, '', '');
+  npRefresh(id);   // mostra "Salvando…" (o estado antigo continua até o servidor responder)
+  const stay = () => `O cliente continua como ${c && c.non_paying ? 'não pagante' : 'pagante'}.`;
+  try{
+    const res = await apiFetch(`/api/admin/clients/${encodeURIComponent(id)}/non-paying`, {
+      method:'PATCH',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ non_paying: target })
+    });
+    if(res.status === 401) return;
+    const data = await res.json().catch(() => ({}));
+    if(res.ok && data && data.client && typeof data.client.non_paying === 'boolean'){
+      if(c){
+        c.non_paying = data.client.non_paying;
+        c.non_paying_set_at = data.client.non_paying_set_at;
+        c.non_paying_set_by = data.client.non_paying_set_by;
+      }
+      const now = data.client.non_paying;
+      npAlert(id, data.changed === false
+        ? `Nada mudou: o cliente já estava como ${now ? 'não pagante' : 'pagante'}.`
+        : (now ? 'Cliente marcado como não pagante.' : 'Cliente voltou a ser pagante.'), 'success');
+      return;
+    }
+    if(res.ok){ npAlert(id, `Resposta inesperada do servidor. ${stay()}`, 'error'); return; }
+    if(res.status === 503 && data && data.code === 'migracao_pendente'){
+      npAlert(id, `Este recurso ainda não está disponível: a atualização do banco está pendente. Tente de novo mais tarde. ${stay()}`, 'error');
+    }else if(res.status === 400){
+      npAlert(id, `Não foi possível alterar: o servidor recusou o pedido. ${stay()}`, 'error');
+    }else if(res.status === 404){
+      npAlert(id, 'Este cliente não foi encontrado. A lista será recarregada.', 'error');
+      setTimeout(loadPlatformClientsFromServer, 1500);
+    }else{
+      npAlert(id, `${(data && data.error) || `Erro ${res.status}`}. ${stay()}`, 'error');
+    }
+  }catch(e){
+    console.error('[npWork] erro:', e);
+    npAlert(id, `Não foi possível conectar ao servidor. ${stay()}`, 'error');
+  }
 }
 
 // Conteúdo do painel de detalhe do cliente, renderizado inline no acordeão.
@@ -6449,6 +6556,7 @@ function clientDetailHtml(c){
           <option value="false" ${!c.active?'selected':''}>Inativo</option>
         </select>
       </div>
+      ${npBlockHtml(c)}
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Colaboradores contratados</div>
         <input type="number" min="0" step="1" id="client-detail-colaboradores-${id}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${c.contracted_colaboradores ?? 0}">
@@ -8215,7 +8323,25 @@ function ccIaText(run, iaBase){
 }
 
 // Uma apuração (oficial ou simulada) em linhas de texto. Nada é indicado só por cor.
-function ccRunHtml(run, iaBase){
+// Clientes ativos não pagantes que ficaram fora do rateio. Lê do registro exibido (coluna, depois inputs, depois
+// components.fixed); o campo do topo de /latest (topExcluded) é só reserva. 0, null ou ausente = nada a dizer.
+function ccNonPayingExcluded(run, topExcluded){
+  const cands = [
+    run && run.non_paying_excluded,
+    run && run.inputs && run.inputs.non_paying_excluded,
+    run && run.components && run.components.fixed && run.components.fixed.non_paying_excluded,
+    topExcluded,
+  ];
+  for(const v of cands){ const n = apuNum(v); if(n !== null) return n; }
+  return null;
+}
+function ccNonPayingText(n){
+  if(n === null || !(n > 0)) return '';
+  return n === 1 ? '1 cliente ativo não pagante ficou fora do rateio dos custos fixos'
+                 : `${apuInt(n)} clientes ativos não pagantes ficaram fora do rateio dos custos fixos`;
+}
+
+function ccRunHtml(run, iaBase, topExcluded){
   if(!run) return '';
   if(run.status === 'falhou'){
     return `<div class="apu-fail">✕ A apuração não foi concluída: ${apuEsc(run.failure_reason || 'motivo não informado')}</div>`;
@@ -8228,6 +8354,8 @@ function ccRunHtml(run, iaBase){
   const divisor = apuNum(fixed.divisor);
   const fixedDetail = apuNum(fixed.total_brl) !== null && divisor !== null
     ? `<br><span class="apu-muted">${ccBRL(fixed.total_brl)} ÷ ${apuInt(divisor)} (clientes ativos: ${apuInt(run.active_clients)})</span>` : '';
+  const npTxt = ccNonPayingText(ccNonPayingExcluded(run, topExcluded));
+  const npNote = npTxt ? `<div class="apu-muted" style="margin-top:4px">${apuEsc(npTxt)}</div>` : '';
   const taxPct = comp.tax && apuNum(comp.tax.pct) !== null ? ` (${ccPct(comp.tax.pct)})` : '';
   const margin = apuNum(run.margin_brl);
   const marginLabel = margin !== null && margin < 0 ? 'Falta' : 'Sobra';
@@ -8243,7 +8371,7 @@ function ccRunHtml(run, iaBase){
     apuRow('IA', ccBRL(run.ia_brl)) +
     apuRow('Asaas', ccBRL(run.asaas_brl)) +
     apuRow('Imposto' + taxPct, ccBRL(run.tax_brl)) +
-    apuRow('Custos fixos rateados', ccBRL(run.fixed_share_brl) + fixedDetail) +
+    apuRow('Custos fixos rateados', ccBRL(run.fixed_share_brl) + fixedDetail + npNote) +
     `<div class="cc-total">${apuRow('Custo total', ccBRL(run.total_cost_brl))}</div>` +
     apuRow(marginLabel, marginTxt) +
     apuRow('Variação do custo total vs. mês anterior', apuEsc(varTxt)) +
@@ -8253,11 +8381,11 @@ function ccRunHtml(run, iaBase){
   return h;
 }
 
-function ccRenderLatest(latest, iaBase){
+function ccRenderLatest(latest, iaBase, topExcluded){
   const el = document.getElementById('cc-latest');
   if(!el) return;
   el.innerHTML = latest
-    ? ccRunHtml(latest, iaBase)
+    ? ccRunHtml(latest, iaBase, topExcluded)
     : `<div class="apu-muted" style="font-size:13px">Ainda não há apuração. Use o botão Apurar mês anterior.</div>`;
 }
 
@@ -8298,7 +8426,7 @@ async function ccLoad(){
     if(ccIsPending(res, data)){ ccSetWaiting(true); return; }
     ccSetWaiting(false);
     if(!res.ok){ ccShowError((data && data.error) || `Erro ${res.status}`); return; }
-    ccRenderLatest(data.latest || null, data.ia_base || null);
+    ccRenderLatest(data.latest || null, data.ia_base || null, data.non_paying_excluded);
     if(data.params) ccRenderParams(data.params); else await ccLoadParams();
   }catch(e){
     console.error('[ccLoad] erro:', e);
