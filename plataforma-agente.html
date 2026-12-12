@@ -488,6 +488,7 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .wa-steps li{margin:2px 0}
 .wa-who-body{margin-top:12px}
 .wa-banner-bad{background:var(--red-l);border-color:#FCA5A5;color:#991B1B}
+.wa-banner-btn{min-height:44px}
 label.field-label{display:block}
 .form-alert.info{background:var(--amber-l);color:#92400E;border:1px solid #FCD34D}
 .wa-adm-box{border-top:1px solid var(--border);padding-top:16px}
@@ -770,13 +771,13 @@ label.field-label{display:block}
 
     <!-- ══ VISÃO GERAL ══ -->
     <div class="view active" id="view-visao">
+      <!-- Aviso de WhatsApp desconectado pela Meta/offline/falhou (só Administrador; mesmo GET do aviso de recarga) -->
+      <div id="wa-visao-offline" class="apu-banner wa-banner-bad" role="alert" style="display:none"></div>
       <!-- Escolha da transferência pendente (só Administrador, enquanto handoff_mode_pending) -->
       <div id="hc-pending-banner" class="hc-alert" role="alert" hidden>
         <span class="hc-alert-text">Escolha como sua empresa trata a transferência para atendimento humano. Sem essa escolha, o agente atende normalmente, mas não oferece transferência para atendimento humano.</span>
         <button type="button" class="btn btn-accent btn-sm" onclick="handoffGoChoose()">Escolher agora</button>
       </div>
-      <!-- Aviso de WhatsApp offline/falhou (só Administrador; mesmo GET do aviso de recarga) -->
-      <div id="wa-visao-offline" class="apu-banner wa-banner-bad" role="alert" style="display:none"></div>
       <!-- Aviso de recarga do chip (só Administrador, só com connection.recharge.due === true) -->
       <div id="wa-visao-banner" class="apu-banner" style="display:none"></div>
       <div class="admin-only" style="margin-bottom:24px">
@@ -1224,6 +1225,11 @@ label.field-label{display:block}
           </div>
         </div>
         <div style="padding:16px 22px" id="wa-status-body" aria-live="polite"></div>
+      </div>
+
+      <!-- Nota fixa: vale antes e depois de conectar. Sem botão de fechar e sem checkbox. -->
+      <div id="wa-keep-active" class="apu-banner" style="display:flex" role="note">
+        <span class="apu-banner-text"><span aria-hidden="true">⚠️ </span><b>Mantenha o WhatsApp Business em uso no celular.</b> Se o aplicativo ficar cerca de 14 dias sem ser aberto, a Meta desconecta o número e o agente para de responder. Abra o aplicativo pelo menos uma vez por semana.</span>
       </div>
 
       <!-- Passo a passo: só aparece enquanto não há conexão -->
@@ -11030,9 +11036,26 @@ function waRechargeBannerHtml(){
     <button type="button" class="btn btn-ghost btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRecharge('snooze-recharge')">Lembrar em 3 dias</button>`;
 }
 
+// O número caiu e ainda não voltou? Ao reabrir o popup o backend zera o status e o motivo, mas preserva connected_at:
+// "já esteve conectado e não está online" continua sendo desconectado, mesmo se o cliente desistir no meio.
+function waDropped(c){
+  return c.status === 'desconectado_pela_meta' ||
+    (!!c.connected_at && ['aguardando_popup','aguardando_confirmacao','registrando','falhou'].includes(c.status));
+}
+
+function waDroppedBannerHtml(c){
+  const idle = !!(c.failure && c.failure.code === 'celular_inativo');
+  const text = idle
+    ? 'o celular ficou cerca de 14 dias sem usar o WhatsApp Business, e a Meta desconectou o número. O agente não está respondendo. Abra o aplicativo no celular e conecte o número de novo.'
+    : 'o WhatsApp foi desconectado pela Meta e o agente não está respondendo. Conecte o número de novo.';
+  return `<span class="apu-banner-text"><span aria-hidden="true">⚠️ </span><b>Atenção:</b> ${text}</span>
+    <button type="button" class="btn btn-accent btn-sm wa-banner-btn" onclick="setTab('whatsapp')">Ir para a conexão do WhatsApp</button>`;
+}
+
 function waOfflineBannerHtml(){
   const c = waConn;
   if(!(currentUser?.role === 'admin' && c)) return '';
+  if(waDropped(c)) return waDroppedBannerHtml(c);
   let text;
   if(c.status === 'offline') text = '⚠️ O WhatsApp do seu agente está offline. O agente não está recebendo mensagens.';
   else if(c.status === 'falhou') text = '⚠️ Não conseguimos concluir a conexão do WhatsApp do seu agente.';
@@ -11056,16 +11079,25 @@ function renderWaRechargeBanners(){
 }
 
 // Banner da Visão Geral: só Administrador; falha em silêncio (a Visão Geral não depende disso).
-async function waLoadRechargeBanner(){
+async function waLoadRechargeBanner(quiet){
   if(currentUser?.role !== 'admin') return;
   if(Date.now() - waBannerFetchedAt < 30000){ renderWaRechargeBanners(); return; }
   waBannerFetchedAt = Date.now();
   const seq = waSeq;
-  const r = await waRequest('GET', '/api/whatsapp-connection');
+  const r = await waRequest('GET', '/api/whatsapp-connection', undefined, undefined, quiet);
   if(seq !== waSeq || !r.ok) return;
   waConn = (r.data && r.data.connection) || null;
   renderWaRechargeBanners();
 }
+
+// Com a Visão Geral aberta, o aviso aparece e some sozinho (1 consulta por minuto, e ao voltar para a aba do navegador).
+function waRefreshVisaoBanner(){
+  const v = document.getElementById('view-visao');
+  if(!authToken || document.hidden || !v || !v.classList.contains('active')) return;
+  waLoadRechargeBanner(true);
+}
+setInterval(waRefreshVisaoBanner, 60000);
+document.addEventListener('visibilitychange', waRefreshVisaoBanner);
 
 async function waRecharge(action){
   if(waBusy) return;
