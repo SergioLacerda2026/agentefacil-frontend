@@ -1223,14 +1223,20 @@ label.field-label{display:block}
         <div class="card" id="wa-card-chk" style="margin-bottom:16px">
           <div class="cfg-section">
             <div class="cfg-title">1 · Antes de começar</div>
-            <label class="wa-check" for="wa-chk-1"><input type="checkbox" id="wa-chk-1" onchange="waValidate()"><span>O chip é <b>novo</b> e vai ser usado <b>só pelo agente</b>.</span></label>
-            <label class="wa-check" for="wa-chk-2"><input type="checkbox" id="wa-chk-2" onchange="waValidate()"><span>Consigo receber <b>SMS ou ligação</b> neste número agora (a Meta envia um código).</span></label>
-            <label class="wa-check" for="wa-chk-3"><input type="checkbox" id="wa-chk-3" onchange="waValidate()"><span><b>Não instalei</b> o WhatsApp nem o WhatsApp Business neste número. Se já estiver instalado, a conta precisa ser <b>apagada</b> do aplicativo antes.</span></label>
-            <label class="wa-check" for="wa-chk-4"><input type="checkbox" id="wa-chk-4" onchange="waValidate()"><span>Vou avisar meus clientes de que o atendimento passa a ser por este número novo.</span></label>
-            <details class="wa-details">
-              <summary>Quero usar um número que eu já tenho</summary>
-              <p>Dá para usar um número que você já tem, mas ele <b>deixa de funcionar no aplicativo do WhatsApp</b>: é preciso apagar a conta do WhatsApp nesse número antes, e você não poderá mais usá-lo ali. Se tiver dúvida, use um chip novo.</p>
-            </details>
+            <div class="wa-status-text">Use o número que você <b>já tem no WhatsApp Business</b>, ou <b>compre um chip novo</b> e instale o WhatsApp Business nele. Você continua usando o aplicativo no celular, e o agente atende pelo mesmo número.</div>
+            <ul class="wa-steps">
+              <li>O aplicativo precisa ser o <b>WhatsApp Business</b> (não o WhatsApp comum), na versão <b>2.24.17 ou mais nova</b>.</li>
+              <li>Se o número também é usado na sua vida pessoal, recomendamos um chip só do negócio. A escolha é sua.</li>
+            </ul>
+            <div class="wa-status-text" style="margin-top:12px"><b>⚠ Avisos importantes</b></div>
+            <ul class="wa-steps">
+              <li>O celular com o WhatsApp Business não pode ficar cerca de <b>14 dias sem ser usado</b>, senão a Meta desconecta o número.</li>
+              <li>Com o agente conectado, deixam de funcionar no aplicativo, nas conversas individuais (1 a 1): <b>mensagens temporárias</b>, <b>visualização única</b> e <b>localização em tempo real</b>.</li>
+              <li>As <b>listas de transmissão</b> ficam só para leitura.</li>
+              <li>Quando a sua equipe responder pelo aplicativo, o agente se cala naquela conversa.</li>
+            </ul>
+            <label class="wa-check" for="wa-chk-1"><input type="checkbox" id="wa-chk-1" onchange="waValidate()"><span>O número já está no <b>WhatsApp Business</b> (versão 2.24.17 ou mais nova) e o celular está comigo agora.</span></label>
+            <label class="wa-check" for="wa-chk-2"><input type="checkbox" id="wa-chk-2" onchange="waValidate()"><span>Li os avisos acima.</span></label>
           </div>
         </div>
 
@@ -1249,7 +1255,7 @@ label.field-label{display:block}
               <div id="wa-meta-alert" class="form-alert" style="display:none" role="alert"></div>
               <details class="wa-details">
                 <summary>O que acontece na conexão</summary>
-                <p>Abrimos uma janela do <b>Facebook</b> (da Meta, dona do WhatsApp). Nela você vai: entrar com seu <b>perfil do Facebook</b> (precisa ter um; se não tiver, crie antes), escolher ou criar o <b>portfólio do negócio</b> e a conta do <b>WhatsApp Business</b>, informar o número e digitar o <b>código</b> que chega por SMS ou ligação. Não feche a janela até ela terminar sozinha.</p>
+                <p>Abrimos uma janela do <b>Facebook</b> (da Meta, dona do WhatsApp). Nela você vai: entrar com seu <b>perfil do Facebook</b> (precisa ter um; se não tiver, crie antes), escolher ou criar o <b>portfólio do negócio</b> e a conta do <b>WhatsApp Business</b> e informar o número que está no aplicativo. Depois, confirme a conexão no celular, dentro do WhatsApp Business (a janela mostra como). Se a Meta perguntar se você quer compartilhar o histórico de conversas, pode recusar: a conexão segue normalmente. Não feche a janela até ela terminar sozinha.</p>
               </details>
               <div id="wa-meta-connect"></div>
             </div>
@@ -10870,9 +10876,9 @@ function waViewActive(){
 }
 
 // aguardando_popup SEM popup aberto (o cliente fechou a janela ou recarregou a página): a Meta não está mais "abrindo".
-// Selo neutro com texto e ícone; "Tentar de novo" reabre o popup. Só no fluxo real.
+// Selo neutro com texto e ícone; "Abrir a conexão de novo" reabre o popup. Só no fluxo real.
 const WA_POPUP_IDLE_UI = { cls:'wa-b-off', icon:'○', label:'Não concluído',
-  text:'A janela da Meta foi fechada antes de terminar. Use “Tentar de novo” para abrir de novo.' };
+  text:'A janela da Meta foi fechada antes de terminar. Use “Abrir a conexão de novo”.' };
 function waPopupIdle(c){ return waFlowKind === 'meta' && !!c && c.status === 'aguardando_popup' && !waSess; }
 
 function waBadgeHtml(status, forced){
@@ -10897,7 +10903,7 @@ function waReset(){
   ['wa-recharge-banner','wa-visao-banner','wa-visao-offline','wa-setup'].forEach(id => {
     const el = document.getElementById(id); if(el) el.style.display = 'none';
   });
-  ['wa-chk-1','wa-chk-2','wa-chk-3','wa-chk-4'].forEach(id => { const el = document.getElementById(id); if(el) el.checked = false; });
+  ['wa-chk-1','wa-chk-2'].forEach(id => { const el = document.getElementById(id); if(el) el.checked = false; });
   const f = document.getElementById('wa-adm-filter'); if(f) f.value = '';
 }
 
@@ -10988,7 +10994,7 @@ function renderWaStatus(){
   html += msg;
   html += `<div class="wa-actions">
       <button type="button" class="btn btn-ghost btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRefreshNow()">Atualizar</button>
-      ${waFlowKind === 'meta' && c.can_retry === true ? `<button type="button" class="btn btn-accent btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRetry()">Tentar de novo</button>` : ''}
+      ${waFlowKind === 'meta' && c.can_retry === true ? `<button type="button" class="btn btn-accent btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRetry()">${c.retry_action === 'reabrir_popup' ? 'Abrir a conexão de novo' : 'Tentar de novo'}</button>` : ''}
     </div>
     <div class="wa-note">${waFlowKind !== 'meta' && c.can_retry === true ? 'Não é possível tentar de novo por aqui. Fale com o suporte. ' : ''}Para trocar o número ou desconectar, fale com o suporte.</div>`;
   el.innerHTML = html;
@@ -11188,7 +11194,8 @@ async function waRetry(){
 function waValidate(){ renderWaConnectMeta(); }
 
 // Ponto de encaixe dos eventos do popup: o listener do postMessage da Meta e o FB.login chamam esta função;
-// o FINISH só guarda os IDs (o `code` chega à parte, pelo FB.login).
+// o FINISH (ou o FINISH da coexistência) só guarda os IDs (o `code` chega à parte, pelo FB.login). Quem decide o caminho
+// é a Meta, pelo nome do evento; a tela não pergunta.
 async function waHandleSignupEvent(ev){
   waMetaNotify('', '');
   const d = ev.data || {};
@@ -11198,7 +11205,17 @@ async function waHandleSignupEvent(ev){
       waMetaNotify('Não recebemos os dados da Meta. Refaça o passo 3.', 'error');
       return;
     }
-    waMetaGotIds(String(d.waba_id), String(d.phone_number_id));
+    waMetaGotIds({ waba_id:String(d.waba_id), phone_number_id:String(d.phone_number_id) });
+  }else if(ev.event === WA_FINISH_COEXISTENCE){
+    // Coexistência: só o waba_id é garantido; o phone_number_id vai junto apenas se vier.
+    if(!/^\d{5,30}$/.test(String(d.waba_id || ''))){
+      waSessClose();
+      waMetaNotify('Não recebemos os dados da Meta. Refaça o passo 3.', 'error');
+      return;
+    }
+    const ids = { waba_id:String(d.waba_id), coexistence:true };
+    if(/^\d{5,30}$/.test(String(d.phone_number_id || ''))) ids.phone_number_id = String(d.phone_number_id);
+    waMetaGotIds(ids);
   }else if(ev.event === 'ERROR' || (ev.event === 'CANCEL' && d.error_message)){
     waSessClose();
     waMetaNotify(`A Meta informou um problema: ${String(d.error_message || 'erro não informado').replace(/[.\s]+$/, '')}. Você pode tentar de novo.`, 'error');
@@ -11218,7 +11235,7 @@ const WA_WHO_OPTS = {
   '3': 'A Letícia ou outra pessoa',
 };
 const WA_WHO2_TEXT = 'Preciso que você adicione uma forma de pagamento na minha conta de mensagens do WhatsApp, na Meta (em Cobrança e pagamentos), para o meu agente de atendimento da Convert IA poder funcionar.';
-const WA_META_ORIGINS = ['https://www.facebook.com', 'https://web.facebook.com'];
+const WA_FINISH_COEXISTENCE = 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING';
 const WA_OFF_FALLBACK = 'A conexão de WhatsApp ainda não está liberada para sua conta. Fale com o suporte.';
 const WA_COMPLETE_GAPS = [0, 5000, 12000];   // tentativas do /meta/complete, contadas a partir da chegada do `code` (vale ~30 s)
 const WA_CODE_WINDOW_MS = 25000;
@@ -11291,7 +11308,7 @@ async function waPrepare(retry){
 }
 
 function waMetaChecksOk(){
-  return ['wa-chk-1','wa-chk-2','wa-chk-3','wa-chk-4'].every(id => { const el = document.getElementById(id); return el && el.checked; });
+  return ['wa-chk-1','wa-chk-2'].every(id => { const el = document.getElementById(id); return el && el.checked; });
 }
 
 // Estado do botão "Conectar WhatsApp": sempre com o motivo em TEXTO quando desabilitado.
@@ -11303,7 +11320,7 @@ function waMetaBtnState(){
   if(waSdk.state === 'idle' || waSdk.state === 'loading') return { ...base, label:'Preparando…', busy:true, reason:'Preparando a conexão com a Meta. Aguarde alguns segundos.' };
   if(waSdk.state === 'noconfig') return { ...base, kind:'info', reason:'⚠ A conexão do WhatsApp está temporariamente indisponível. Fale com o nosso suporte.' };
   if(waSdk.state === 'error') return { ...base, kind:'info', retry:true, reason:'⚠ Não foi possível carregar a janela da Meta. Desative bloqueadores de anúncio nesta página e tente de novo.' };
-  if(!waMetaChecksOk()) return { ...base, reason:'Marque os 4 itens do passo 1 para continuar.' };
+  if(!waMetaChecksOk()) return { ...base, reason:'Marque os 2 itens do passo 1 para continuar.' };
   return { ...base, enabled:true, reason:'' };
 }
 
@@ -11452,7 +11469,7 @@ function waMetaConnect(fromRetry){
   waMetaStartCall();   // sem await: não pode atrasar o popup
   try{
     window.FB.login(waOnLogin, { config_id: waConfig.config_id, response_type:'code', override_default_response_type:true,
-      extras:{ setup:{}, featureType:'', sessionInfoVersion:'3' } });
+      extras:{ setup:{}, featureType:'whatsapp_business_app_onboarding', sessionInfoVersion:'3' } });
   }catch(e){
     waSessClose();
     waMetaNotify('Não foi possível abrir a janela da Meta. Tente de novo.', 'error');
@@ -11502,21 +11519,28 @@ function waOnLogin(resp){
   }
 }
 
-// Só aceita mensagens da Meta (origem exata) e do tipo do Embedded Signup. Nada do conteúdo vai para o console.
+// Origem da Meta: https e host exatamente facebook.com ou um subdomínio dele (*.facebook.com).
+function waIsMetaOrigin(origin){
+  let u;
+  try{ u = new URL(origin); }catch(e){ return false; }
+  return u.protocol === 'https:' && (u.hostname === 'facebook.com' || u.hostname.endsWith('.facebook.com'));
+}
+
+// Só aceita mensagens da Meta (ver waIsMetaOrigin) e do tipo do Embedded Signup. Nada do conteúdo vai para o console.
 function waOnFbMessage(ev){
   if(!waSess || waSess.done) return;
-  if(WA_META_ORIGINS.indexOf(ev.origin) === -1) return;
+  if(!waIsMetaOrigin(ev.origin)) return;
   let d = ev.data;
   if(typeof d === 'string'){ try{ d = JSON.parse(d); }catch(e){ return; } }
   if(!d || typeof d !== 'object' || d.type !== 'WA_EMBEDDED_SIGNUP') return;
-  if(d.event !== 'FINISH' && d.event !== 'CANCEL' && d.event !== 'ERROR') return;
+  if(d.event !== 'FINISH' && d.event !== WA_FINISH_COEXISTENCE && d.event !== 'CANCEL' && d.event !== 'ERROR') return;
   waHandleSignupEvent({ event:d.event, data:(d.data && typeof d.data === 'object') ? d.data : {} });
 }
 
-function waMetaGotIds(wabaId, phoneNumberId){
+function waMetaGotIds(ids){
   const s = waSess;
   if(!s || s.done) return;
-  s.ids = { waba_id:wabaId, phone_number_id:phoneNumberId };
+  s.ids = ids;
   waSessWatch(s);
   waTryComplete();
 }
@@ -11554,7 +11578,7 @@ async function waMetaComplete(s){
     if(wait > 0) await waSleep(wait);
     if(seq !== waSeq || waSess !== s) return;
     if(i > 0 && Date.now() - s.codeAt > WA_CODE_WINDOW_MS) break;
-    r = await waRequest('POST', '/api/whatsapp-connection/meta/complete', { code:s.code, waba_id:s.ids.waba_id, phone_number_id:s.ids.phone_number_id });
+    r = await waRequest('POST', '/api/whatsapp-connection/meta/complete', { code:s.code, ...s.ids });
     if(seq !== waSeq || waSess !== s) return;
     if(!waTransient(r)) break;
   }
