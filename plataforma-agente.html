@@ -292,6 +292,8 @@ button.st-btn{cursor:pointer}
 .cfg-section{padding:20px 22px;border-bottom:1px solid var(--border)}
 .cfg-section:last-child{border-bottom:none}
 .cfg-title{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.cfg-robo{width:24px;height:24px;border-radius:50%;background:#D9E6F5;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cfg-robo img{width:14px;height:20px;object-fit:contain}
 .field-group{margin-bottom:14px}
 .field-group:last-child{margin-bottom:0}
 .field-label{font-size:12px;font-weight:500;color:var(--muted);margin-bottom:5px}
@@ -314,7 +316,7 @@ button.st-btn{cursor:pointer}
 .login-screen{position:fixed;inset:0;height:100vh;height:100dvh;overflow-y:auto;background:var(--ink);display:flex;align-items:flex-start;justify-content:center;padding:20px;z-index:1000}
 .login-card{margin:auto;background:#fff;border-radius:16px;padding:32px 28px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .login-logo{width:64px;height:64px;background:var(--accent);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;margin:0 auto 16px;background-size:cover}
-/* Robô em 3D, só na tela de login: círculo #D9E6F5 atrás (contraste no cartão branco). Imagem de 142x200 mostrada a
+/* Robô em 3D no login e na tela de senha: círculo #D9E6F5 atrás (contraste no cartão branco). Imagem de 142x200 mostrada a
    47x66, nítida até 3x de densidade. */
 .login-robo{width:80px;height:80px;border-radius:50%;background:#D9E6F5;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
 .login-robo img{width:47px;height:66px;object-fit:contain}
@@ -362,7 +364,8 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .phone{background:var(--ink);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;height:100%;box-shadow:0 20px 60px rgba(0,0,0,.2);min-width:0}
 .phone-header{background:#075E54;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-shrink:0}
 .phone-header>div{min-width:0}
-.ph-av{width:36px;height:36px;border-radius:50%;background:#128C7E;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;background-size:cover}
+.ph-av{width:36px;height:36px;border-radius:50%;background:#D9E6F5;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ph-av img{width:21px;height:30px;object-fit:contain}
 .ph-name{color:#fff;font-size:13px;font-weight:600}
 .ph-status{color:rgba(255,255,255,.6);font-size:11px}
 .ph-badge{margin-left:auto;background:var(--accent);color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:2px 7px}
@@ -508,7 +511,8 @@ label.field-label{display:block}
   .sb-nav{scrollbar-width:none}
   .sb-nav::-webkit-scrollbar{display:none}
   .sb-brand-full{display:none}
-  .sb-brand-mini{display:flex;margin:0 auto;width:40px;height:40px;align-items:center;justify-content:center;background:var(--accent);color:#fff;border-radius:9px;font-family:system-ui,-apple-system,sans-serif;font-weight:800;font-size:18px;line-height:1;border:1px solid #fff;background-size:26px}
+  .sb-brand-mini{display:flex;margin:0 auto;width:40px;height:40px;align-items:center;justify-content:center;background:#D9E6F5;border-radius:50%}
+  .sb-brand-mini img{width:23px;height:32px;object-fit:contain}
   .sb-logo .sb-tagline,.nav-item span:not(.nav-ic),.nav-badge,.nav-section,.sb-foot .plan-name,.sb-foot .plan-sub,.sb-foot .plan-bar,.sb-foot .user-label,.sb-foot .user-text{display:none}
   .nav-item{justify-content:center}
   .sb-foot{padding:16px 8px}
@@ -599,7 +603,7 @@ label.field-label{display:block}
 <!-- TELA DE SENHA: "Esqueci minha senha", criar/definir senha (link do e-mail) e link vencido -->
 <div id="auth-screen" class="login-screen" style="display:none">
   <div class="login-card">
-    <div class="login-logo agent-mascot"></div>
+    <div class="login-robo"><img src="robo3d-200.webp" width="142" height="200" alt="Robô da Convert IA"></div>
     <div class="login-title">Convert <span>IA</span></div>
 
     <div id="auth-pane-forgot" style="display:none">
@@ -684,7 +688,7 @@ label.field-label{display:block}
   <div class="sb-logo">
     <div class="sb-brand">
       <span class="sb-brand-full">Convert <span>IA</span></span>
-      <span class="sb-brand-mini agent-mascot-clear"></span>
+      <span class="sb-brand-mini"><img src="robo3d-200.webp" width="142" height="200" alt="Robô da Convert IA"></span>
     </div>
     <div class="sb-tagline">Plataforma de atendimento IA</div>
   </div>
@@ -1062,7 +1066,7 @@ label.field-label{display:block}
         <div>
           <div class="card" style="margin-bottom:16px">
             <div class="cfg-section">
-              <div class="cfg-title"><span class="agent-mascot" style="display:inline-block;width:18px;height:18px;background-size:cover;flex-shrink:0"></span>Identidade do agente</div>
+              <div class="cfg-title"><span class="cfg-robo"><img src="robo3d-200.webp" width="142" height="200" alt=""></span>Identidade do agente</div>
               <div class="field-group">
                 <div class="field-label">Nome do agente</div>
                 <input class="field" id="cfg-agent-name" type="text" value="Bia" placeholder="Ex: Bia, Max, Ana...">
@@ -1293,7 +1297,7 @@ label.field-label{display:block}
         <div class="phone-wrap">
           <div class="phone">
             <div class="phone-header">
-              <div class="ph-av agent-mascot"></div>
+              <div class="ph-av"><img src="robo3d-200.webp" width="142" height="200" alt="Robô da Convert IA"></div>
               <div>
                 <div class="ph-name" id="agent-name-display">Bia</div>
                 <div class="ph-status" id="test-status">online agora</div>
