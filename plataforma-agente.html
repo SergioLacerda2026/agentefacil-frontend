@@ -314,6 +314,10 @@ button.st-btn{cursor:pointer}
 .login-screen{position:fixed;inset:0;height:100vh;height:100dvh;overflow-y:auto;background:var(--ink);display:flex;align-items:flex-start;justify-content:center;padding:20px;z-index:1000}
 .login-card{margin:auto;background:#fff;border-radius:16px;padding:32px 28px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .login-logo{width:64px;height:64px;background:var(--accent);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;margin:0 auto 16px;background-size:cover}
+/* Robô em 3D, só na tela de login: círculo #D9E6F5 atrás (contraste no cartão branco). Imagem de 142x200 mostrada a
+   47x66, nítida até 3x de densidade. */
+.login-robo{width:80px;height:80px;border-radius:50%;background:#D9E6F5;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
+.login-robo img{width:47px;height:66px;object-fit:contain}
 .login-title{font-family:'Syne',sans-serif;font-size:20px;font-weight:700;color:var(--ink);text-align:center;margin-bottom:4px}
 .login-title span{color:var(--accent)}
 .login-sub{font-size:13px;color:var(--muted);text-align:center;margin-bottom:24px}
@@ -572,7 +576,7 @@ label.field-label{display:block}
 <!-- TELA DE LOGIN -->
 <div id="login-screen" class="login-screen">
   <div class="login-card">
-    <div class="login-logo agent-mascot"></div>
+    <div class="login-robo"><img src="robo3d-200.webp" width="142" height="200" alt="Robô da Convert IA"></div>
     <div class="login-title">Convert <span>IA</span></div>
     <div class="login-sub">Entre com seu e-mail e senha</div>
     <form id="login-form" onsubmit="event.preventDefault();doLogin();">
