@@ -355,6 +355,17 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .act-msg{color:var(--muted);font-size:12px}
 .act-item .btn{margin-top:6px}
 .act-warnings{border-top:1px solid var(--border);margin-top:10px;padding-top:6px;color:var(--muted);font-size:12px}
+/* Autorização do agente: a situação vai sempre escrita. */
+.act-note{font-weight:700;margin-top:8px}
+.act-auth{border-top:1px solid var(--border);margin-top:10px;padding-top:10px}
+.act-auth-state{font-weight:700}
+.act-auth-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.act-auth .form-alert{margin:10px 0 0}
+.btn-orange{background:#F28C28;color:#152542}
+.btn-orange:disabled{background:#DCE4E9;color:#152542;cursor:not-allowed}
+.act-queue summary{cursor:pointer;padding:14px 22px;font-size:13px;font-weight:700;color:var(--ink)}
+.act-queue .act-body{border-top:1px solid var(--border)}
+.act-queue-item{padding:6px 0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 
 /* ── TEST CHAT ── */
 .test-layout{display:grid;grid-template-columns:1fr 380px;gap:20px;height:calc(100vh - 190px);height:calc(100dvh - 190px)}
@@ -1453,6 +1464,13 @@ label.field-label{display:block}
 
     <!-- ══ CLIENTES DA PLATAFORMA (admin only) ══ -->
     <div class="view" id="view-clientes">
+      <!-- Fila de autorização (GET /api/admin/activation/queue). Só platform admin chega nesta aba. -->
+      <div id="act-queue" class="card" style="display:none;margin-bottom:16px">
+        <details class="act-queue">
+          <summary id="act-queue-summary"></summary>
+          <div id="act-queue-list" class="act-body"></div>
+        </details>
+      </div>
       <div class="card" style="margin-bottom:16px">
         <div class="card-head">
           <div>
@@ -1473,6 +1491,7 @@ label.field-label{display:block}
             <button class="btn btn-accent btn-sm" onclick="showAddClientForm()">+ Novo cliente</button>
           </div>
         </div>
+        <div id="act-all-error" class="apu-muted" style="display:none;padding:10px 22px 0">Não foi possível carregar a situação da autorização dos clientes.</div>
         <div style="padding:8px 0" id="clients-list"></div>
       </div>
 
@@ -3558,7 +3577,7 @@ async function loadOverviewFromServer(){
 
 // ── REQUISITOS DE ATIVAÇÃO (somente leitura) ──
 // GET /api/activation (o próprio cliente) e GET /api/admin/clients/:id/activation (plataforma).
-// Todo texto vindo da API entra por textContent. O campo "authorization" não é usado.
+// Todo texto vindo da API entra por textContent.
 let ownActivationSeq = 0;          // descarta resposta atrasada (inclusive de outro login)
 let clientActivationCache = {};    // id -> { data }; data undefined = carregando, null = falhou
 
@@ -3589,21 +3608,36 @@ function activationItemEl(item, stateText, showMessage, actions){
   return row;
 }
 
-function activationRender(box, data, { highlightMissing = false, actions = {} } = {}){
+// own = painel do próprio cliente: a autorização muda o que é dito a ele.
+function activationRender(box, data, { highlightMissing = false, actions = {}, own = false, readyText = 'Está tudo pronto.' } = {}){
   if(!box) return;
   box.textContent = '';
   box.style.display = 'none';
   if(!data || !data.status_text || data.status === 'nao_se_aplica') return;
 
+  const auth = own ? data.authorization?.status : null;
+  const blocked = auth === 'nao_autorizado' || auth === 'revogado';
   const head = actEl('div', 'card-head');
-  head.appendChild(actEl('span', 'card-title', data.status_text));
+  // Revogado, ou aguardando com a lista completa: o título é o da autorização (não o dos requisitos).
+  const ownTitle = auth === 'revogado' ? 'Atendimento suspenso'
+    : (auth === 'nao_autorizado' && data.ready === true) ? 'Aguardando autorização'
+    : null;
+  head.appendChild(actEl('span', 'card-title', ownTitle || data.status_text));
   const body = actEl('div', 'act-body');
 
   if(data.ready === true){
-    body.appendChild(actEl('div', '', 'Está tudo pronto.'));
+    if(!blocked) body.appendChild(actEl('div', '', readyText));
   }else{
     if(highlightMissing && data.missing_text) body.appendChild(actEl('div', 'act-missing', data.missing_text));
     (data.items || []).forEach(it => body.appendChild(activationItemEl(it, it.ok ? 'Ok' : 'Falta', !it.ok, actions)));
+  }
+
+  if(auth === 'nao_autorizado'){
+    body.appendChild(actEl('div', 'act-note', data.ready === true
+      ? 'A configuração mínima está completa. O agente aguarda a autorização da Convert IA para começar a atender.'
+      : 'O agente ainda não atende os pacientes. Enquanto isso, o "Testar Agente" serve para validar a base de conhecimento.'));
+  }else if(auth === 'revogado'){
+    body.appendChild(actEl('div', 'act-note', 'O atendimento do agente aos pacientes está suspenso.'));
   }
 
   const warnings = data.warnings || [];
@@ -3629,12 +3663,17 @@ async function loadOwnActivation(){
   }catch(e){
     console.error('[loadOwnActivation] erro:', e);
   }
-  if(seq === ownActivationSeq) activationRender(box, data);
+  if(seq === ownActivationSeq) activationRender(box, data, { own: true });
 }
 
 function renderClientActivation(id){
-  activationRender(document.getElementById(`client-activation-${id}`), clientActivationCache[id]?.data, {
-    highlightMissing: true,
+  const box = document.getElementById(`client-activation-${id}`);
+  const data = clientActivationCache[id]?.data;
+  const status = data?.authorization?.status;
+  const canAuthorize = status === 'nao_autorizado' || status === 'revogado';
+  activationRender(box, data, {
+    highlightMissing: !canAuthorize,   // com o botão "Autorizar agente", o "Falta: ..." aparece ao lado dele
+    ...(canAuthorize && { readyText: 'Lista completa. Falta autorizar o agente.' }),
     actions: {
       // "Editar o cliente": o formulário já está neste mesmo detalhe.
       editar_cliente: () => {
@@ -3643,6 +3682,8 @@ function renderClientActivation(id){
       },
     },
   });
+  if(!box || box.style.display === 'none' || !status) return;
+  box.querySelector('.act-body').appendChild(authSectionEl(id, data));
 }
 
 // Só o cliente aberto (nunca um por linha da lista). O redesenho da lista reaproveita o cache.
@@ -3663,6 +3704,219 @@ function activationReset(){
   ownActivationSeq++;
   clientActivationCache = {};
   activationRender(document.getElementById('activation-own'), null);
+  authReset();
+}
+
+// ── AUTORIZAÇÃO DO AGENTE (só platform admin) ──
+const AUTH_LABEL = { autorizado:'Autorizado', legado:'Legado', nao_autorizado:'Aguardando autorização', revogado:'Revogado' };
+const AUTH_ERROR_TEXT = 'Não foi possível concluir. Tente de novo em instantes.';
+let activationAll = {};      // id -> item de GET /api/admin/activation (uma chamada para a lista toda)
+let authNotice = {};         // id -> { text, kind }: resultado da última ação, mostrado no detalhe
+let authGen = 0;             // muda no logout: descarta resposta de outro login
+let activationAllSeq = 0, activationQueueSeq = 0;
+
+function authReset(){
+  authGen++;
+  activationAll = {};
+  authNotice = {};
+  renderActivationQueue(undefined);
+  const err = document.getElementById('act-all-error');
+  if(err) err.style.display = 'none';
+}
+
+function authLabel(item){
+  if(!item || item.status === 'nao_se_aplica') return '';
+  return AUTH_LABEL[item.authorization?.status] || '';
+}
+
+function renderAuthBadge(id){
+  const el = document.getElementById('auth-badge-' + id);
+  if(!el) return;
+  el.textContent = authLabel(activationAll[id]);
+  el.hidden = !el.textContent;
+}
+
+// data: undefined = esconde; null = falhou; objeto = resposta de /queue.
+function renderActivationQueue(data){
+  const card = document.getElementById('act-queue');
+  if(!card) return;
+  const summary = document.getElementById('act-queue-summary');
+  const list = document.getElementById('act-queue-list');
+  summary.textContent = '';
+  list.textContent = '';
+  card.style.display = data === undefined ? 'none' : '';
+  if(data === undefined) return;
+  if(data === null){ summary.textContent = 'Não foi possível carregar a fila de autorização.'; return; }
+  // Lista completa primeiro (o backend já manda assim; a ordenação estável só garante).
+  const clients = (data.clients || []).filter(c => c.status !== 'nao_se_aplica')
+    .sort((a, b) => (b.ready === true) - (a.ready === true));
+  summary.textContent = `Aguardando autorização: ${clients.length} (${clients.filter(c => c.ready === true).length} com a lista completa)`;
+  if(!clients.length){ list.appendChild(actEl('div', '', 'Ninguém aguardando autorização.')); return; }
+  clients.forEach(c => {
+    const row = actEl('div', 'act-queue-item');
+    row.appendChild(actEl('strong', '', c.display_name || c.name || 'Cliente sem nome'));
+    const situation = [authLabel(c), c.ready === true ? 'Lista completa' : ''].filter(Boolean).join(' · ');
+    if(situation) row.appendChild(actEl('span', 'np-tag', situation));
+    if(c.ready !== true && c.missing_text) row.appendChild(actEl('div', 'act-msg', c.missing_text));
+    list.appendChild(row);
+  });
+}
+
+async function loadActivationQueue(){
+  const seq = ++activationQueueSeq, gen = authGen;
+  let data = null;
+  try{
+    const res = await apiFetch('/api/admin/activation/queue', { quiet: true });
+    if(res.ok) data = await res.json();
+  }catch(e){
+    console.error('[loadActivationQueue] erro:', e);
+  }
+  if(seq === activationQueueSeq && gen === authGen) renderActivationQueue(data);
+}
+
+async function loadActivationAll(){
+  const seq = ++activationAllSeq, gen = authGen;
+  let data = null;
+  try{
+    const res = await apiFetch('/api/admin/activation', { quiet: true });
+    if(res.ok) data = await res.json();
+  }catch(e){
+    console.error('[loadActivationAll] erro:', e);
+  }
+  if(seq !== activationAllSeq || gen !== authGen) return;
+  activationAll = {};
+  (data?.clients || []).forEach(c => { activationAll[c.client_id] = c; });
+  const err = document.getElementById('act-all-error');
+  if(err) err.style.display = data ? 'none' : '';
+  platformClients.forEach(c => renderAuthBadge(c.id));
+}
+
+function refreshActivationOverview(){
+  if(!isPlatformAdmin) return;
+  loadActivationQueue();
+  loadActivationAll();
+}
+
+// Busca de novo o detalhe mantendo o que está na tela (a entrada nova descarta respostas anteriores).
+async function refreshClientActivation(id){
+  const entry = clientActivationCache[id] = { data: clientActivationCache[id]?.data };
+  try{
+    const res = await apiFetch(`/api/admin/clients/${encodeURIComponent(id)}/activation`, { quiet: true });
+    if(res.ok){
+      const data = await res.json();
+      if(clientActivationCache[id] === entry){ entry.data = data; renderClientActivation(id); }
+    }
+  }catch(e){
+    console.error('[refreshClientActivation] erro:', e);
+  }
+}
+
+function authSectionEl(id, data){
+  const auth = data.authorization;
+  const wrap = actEl('div', 'act-auth');
+  wrap.appendChild(actEl('div', 'act-auth-state', 'Autorização: ' + (AUTH_LABEL[auth.status] || 'Indisponível')));
+  if(auth.status_text) wrap.appendChild(actEl('div', 'act-msg', auth.status_text));
+
+  const row = actEl('div', 'act-auth-row');
+  const button = (cls, text, run) => {
+    const btn = actEl('button', `btn ${cls} btn-sm`, text);
+    btn.type = 'button';
+    btn.addEventListener('click', () => run(id, btn));
+    row.appendChild(btn);
+    return btn;
+  };
+  if(auth.status === 'nao_autorizado' || auth.status === 'revogado'){
+    const btn = button('btn-orange', 'Autorizar agente', authorizeClient);
+    if(data.ready !== true){
+      btn.disabled = true;
+      row.appendChild(actEl('strong', '', data.missing_text || 'Falta cumprir os requisitos.'));
+    }
+  }else if(auth.status === 'autorizado' || auth.status === 'legado'){
+    button('btn-ghost', 'Revogar autorização', revokeClient);
+  }
+  if(row.childElementCount) wrap.appendChild(row);
+
+  const notice = authNotice[id];
+  if(notice){
+    const alert = actEl('div', 'form-alert ' + notice.kind, (notice.kind === 'error' ? '✕ ' : '✓ ') + notice.text);
+    alert.setAttribute('role', 'alert');
+    alert.style.display = 'block';
+    wrap.appendChild(alert);
+  }
+  return wrap;
+}
+
+// Diálogo próprio; o nome do cliente entra por textContent.
+function authConfirm({ title, text, confirmLabel, confirmCls }){
+  const answer = confirmDialog({ titleId:'auth-dlg-title', titleHtml:'', confirmLabel, confirmCls,
+    bodyHtml:'<div id="auth-dlg-body" style="font-size:13px;color:var(--ink);line-height:1.5"></div>' });
+  document.getElementById('auth-dlg-title').textContent = title;
+  document.getElementById('auth-dlg-body').textContent = text || '';
+  return answer;
+}
+
+function authClientName(id){
+  const c = platformClients.find(x => x.id === id);
+  return (c && (c.display_name || c.name)) || 'este cliente';
+}
+
+async function authorizeClient(id, btn){
+  if(busyKeys.has('auth:' + id)) return;
+  const ok = await authConfirm({
+    title: `Autorizar o agente de ${authClientName(id)} a atender pacientes no WhatsApp?`,
+    confirmLabel: 'Autorizar agente', confirmCls: 'btn-orange',
+  });
+  if(!ok || !platformClients.some(c => c.id === id)) return;
+  await withBusy('auth:' + id, btn, 'Autorizando…', () => authWork(id, 'authorize'));
+}
+
+async function revokeClient(id, btn){
+  if(busyKeys.has('auth:' + id)) return;
+  const ok = await authConfirm({
+    title: `Revogar a autorização de ${authClientName(id)}?`,
+    text: 'Isso tira o agente do ar para este cliente, mesmo que ele esteja pagando.',
+    confirmLabel: 'Revogar autorização', confirmCls: 'btn-accent',
+  });
+  if(!ok || !platformClients.some(c => c.id === id)) return;
+  await withBusy('auth:' + id, btn, 'Revogando…', () => authWork(id, 'revoke'));
+}
+
+async function authWork(id, action){
+  const gen = authGen;
+  const revoke = action === 'revoke';
+  delete authNotice[id];
+  let notice = { kind:'error', text: AUTH_ERROR_TEXT };
+  let authorization = null;
+  try{
+    const res = await apiFetch(`/api/admin/clients/${encodeURIComponent(id)}/activation/${action}`, revoke
+      ? { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ confirm: true }) }
+      : { method:'POST' });
+    if(res.status === 401) return;
+    const data = await res.json().catch(() => null);
+    if(res.ok && data?.authorization){
+      authorization = data.authorization;
+      notice = { kind:'success', text: data.changed === false
+        ? (revoke ? 'Nada mudou: a autorização já estava revogada.' : 'Nada mudou: o agente já estava autorizado.')
+        : (revoke ? 'Autorização revogada.' : 'Agente autorizado.') };
+    }else if(res.status === 409 && data?.code === 'requisitos_pendentes' && data.error){
+      notice.text = data.error;
+    }else if(res.status === 503 && data?.code === 'migracao_pendente'){
+      notice.text = 'A autorização ainda não está disponível. Tente de novo mais tarde.';
+    }
+  }catch(e){
+    console.error('[authWork] erro:', e);
+  }
+  if(gen !== authGen) return;
+  authNotice[id] = notice;
+  if(authorization){
+    const data = clientActivationCache[id]?.data;
+    if(data) data.authorization = authorization;
+    if(activationAll[id]) activationAll[id].authorization = authorization;
+  }
+  renderClientActivation(id);
+  renderAuthBadge(id);
+  refreshClientActivation(id);
+  refreshActivationOverview();
 }
 
 // ── VISÃO GERAL DA PLATAFORMA: métricas consolidadas (só platform admin) ──
@@ -6510,6 +6764,7 @@ let clientBillingCache = {};
 let expandedClientId = null;
 
 async function loadPlatformClientsFromServer(){
+  refreshActivationOverview();   // em paralelo; cada uma trata o próprio erro
   try{
     // Estado do WhatsApp em paralelo; loadAdminWaConnections nunca lança.
     const [res] = await Promise.all([apiFetch('/api/admin/clients'), loadAdminWaConnections()]);
@@ -6543,11 +6798,12 @@ function renderClientsList(){
     <div class="client-row" onclick="toggleClient('${c.id}')" style="display:flex;align-items:center;gap:14px;padding:14px 22px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .12s;background:${open?'var(--bg)':''}"
       onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background='${open?'var(--bg)':''}'">
       <div class="client-row-main" style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;color:var(--ink);overflow-wrap:break-word">${c.name}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--ink);overflow-wrap:break-word">${apuEsc(c.name)}</div>
         <div style="font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:break-word">Exibição: ${c.display_name ? apuEsc(c.display_name) : '—'} · <span style="white-space:nowrap">Cadastrado em ${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</span>${waAdminPhoneSuffix(c.id)}</div>
       </div>
       <div class="client-row-badges" style="display:flex;align-items:center;gap:8px">
         ${waAdminBadgeHtml(c.id)}
+        <span class="np-tag" id="auth-badge-${apuEsc(c.id)}" hidden></span>
         <span id="np-badge-${apuEsc(c.id)}" style="display:contents">${npBadgeHtml(c)}</span>
         ${c.desistencia_at ? `<span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--ink);border:1px solid var(--border)">⛔ Desistiu em ${fmtBillDate(c.desistencia_at)}</span>` : ''}
         <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:${c.active?'var(--green-l)':'var(--bg)'};color:${c.active?'var(--green)':'var(--muted)'}">${c.active?'Ativo':'Inativo'}</span>
@@ -6556,6 +6812,7 @@ function renderClientsList(){
     </div>
     ${open ? `<div style="padding:20px 22px;border-bottom:1px solid var(--border);background:var(--bg);border-left:3px solid var(--accent-l)">${clientDetailHtml(c)}</div>` : ''}`;
   }).join('');
+  shown.forEach(c => renderAuthBadge(c.id));
   if(expandedClientId && shown.some(c => c.id === expandedClientId)){
     loadClientBilling(expandedClientId);
     loadClientActivation(expandedClientId);
@@ -6567,6 +6824,7 @@ function renderClientsList(){
 function toggleClient(id){
   expandedClientId = (expandedClientId === id) ? null : id;
   delete clientActivationCache[id];   // cada abertura do detalhe busca de novo
+  delete authNotice[id];
   renderClientsList();
 }
 
@@ -6685,7 +6943,7 @@ function clientDetailHtml(c){
       <div id="client-activation-${id}" class="card" style="display:none"></div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Razão social</div>
-        <input id="client-detail-name-${id}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${c.name||''}">
+        <input id="client-detail-name-${id}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${apuEsc(c.name||'')}">
       </div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Nome de exibição</div>
@@ -6694,7 +6952,7 @@ function clientDetailHtml(c){
       </div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Nome do administrador</div>
-        <input id="client-detail-adminName-${id}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${c.adminName||''}">
+        <input id="client-detail-adminName-${id}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${apuEsc(c.adminName||'')}">
       </div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Status</div>
@@ -6749,7 +7007,7 @@ function fiscalReadonlyBlockHtml(c){
   const has = f.tipo_pessoa === 'PJ' || f.tipo_pessoa === 'PF';
   const row = (label, value) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:1.5;padding:3px 0">
         <span style="color:var(--muted)">${label}</span>
-        <span style="color:var(--ink);text-align:right;overflow-wrap:anywhere">${value ? value : '—'}</span>
+        <span style="color:var(--ink);text-align:right;overflow-wrap:anywhere">${value ? apuEsc(value) : '—'}</span>
       </div>`;
   let inner;
   if(!has){
@@ -7101,11 +7359,11 @@ function renderFranchiseResult(id, change){
     : '—';
   result.innerHTML = `
     <div style="font-size:13px;color:var(--ink);line-height:1.7">
-      <div><strong>${change.change_type || 'Alteração do limite de profissionais'}</strong></div>
-      <div>${change.contracted_before} → ${change.contracted_after} profissionais</div>
+      <div><strong>${apuEsc(change.change_type || 'Alteração do limite de profissionais')}</strong></div>
+      <div>${apuEsc(change.contracted_before)} → ${apuEsc(change.contracted_after)} profissionais</div>
       <div>Preço unitário: ${unitFormatted}</div>
       <div>Valor proporcional: <strong>${formatted}</strong></div>
-      <div>Status: ${change.status || '—'}</div>
+      <div>Status: ${apuEsc(change.status || '—')}</div>
     </div>
     <button type="button" class="btn btn-accent btn-sm" style="margin-top:12px" onclick="closeFranchiseResult('${id}')">Entendi</button>`;
   result.style.display = 'block';
@@ -9101,9 +9359,10 @@ function activeNotifSources(){ return NOTIF_SOURCES.filter(s => s.applies()); }
 const WA_ATTEND_TEXT = {
   on:'WhatsApp atendendo', off:'WhatsApp fora do ar', unknown:'WhatsApp: verificando',
   ended:'Atendimento automático encerrado por desistência. Nada foi apagado. Para retomar, fale com o nosso suporte.',
+  waiting:'Aguardando autorização',
 };
-// Texto sempre visível ao lado do ícone (o title só aparece com o mouse); só no atendimento encerrado.
-const WA_ATTEND_LABEL = { ended:'Atendimento encerrado' };
+// Texto sempre visível ao lado do ícone (o title só aparece com o mouse); só no atendimento encerrado e aguardando autorização.
+const WA_ATTEND_LABEL = { ended:'Atendimento encerrado', waiting:'Aguardando autorização' };
 let waAttendTimer = null, waAttendSeq = 0;
 function waAttendRender(st){
   const el = document.getElementById('wa-attend');
@@ -9126,8 +9385,9 @@ async function waAttendPoll(){
     const res = await apiFetch('/api/whatsapp-attending', { signal: ctrl.signal, quiet: true });
     if(res && res.ok){
       const d = await res.json().catch(() => null);
-      // attending=false com reason "atendimento_encerrado" = desistência registrada; sem reason (ou outro) = fora do ar como antes.
-      st = d && d.attending === true ? 'on' : (d && d.reason === 'atendimento_encerrado' ? 'ended' : 'off');
+      // attending=false: "atendimento_encerrado" = desistência registrada; "nao_autorizado" = aguarda autorização;
+      // sem reason (ou outro) = fora do ar.
+      st = d && d.attending === true ? 'on' : d?.reason === 'atendimento_encerrado' ? 'ended' : d?.reason === 'nao_autorizado' ? 'waiting' : 'off';
     }
   }catch(e){ st = 'off'; }
   clearTimeout(to);
