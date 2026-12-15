@@ -347,6 +347,14 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .np-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .np-state{font-size:13px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
 .np-tag{font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--ink);border:1px solid var(--border);white-space:nowrap}
+/* Requisitos de ativação (Visão geral e detalhe do cliente): o estado vai sempre escrito (Falta / Ok / Aviso). */
+.act-body{padding:14px 22px;font-size:13px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}
+.act-missing{font-weight:700;margin-bottom:10px}
+.act-item{display:flex;align-items:flex-start;gap:10px;padding:6px 0}
+.act-item .np-tag{flex-shrink:0;min-width:52px;text-align:center}
+.act-msg{color:var(--muted);font-size:12px}
+.act-item .btn{margin-top:6px}
+.act-warnings{border-top:1px solid var(--border);margin-top:10px;padding-top:6px;color:var(--muted);font-size:12px}
 
 /* ── TEST CHAT ── */
 .test-layout{display:grid;grid-template-columns:1fr 380px;gap:20px;height:calc(100vh - 190px);height:calc(100dvh - 190px)}
@@ -771,6 +779,8 @@ label.field-label{display:block}
 
     <!-- ══ VISÃO GERAL ══ -->
     <div class="view active" id="view-visao">
+      <!-- Requisitos de ativação (só Administrador; GET /api/activation). Some se não se aplica ou se a chamada falhar. -->
+      <div id="activation-own" class="card" style="display:none;margin-bottom:16px"></div>
       <!-- Aviso de WhatsApp desconectado pela Meta/offline/falhou (só Administrador; mesmo GET do aviso de recarga) -->
       <div id="wa-visao-offline" class="apu-banner wa-banner-bad" role="alert" style="display:none"></div>
       <!-- Escolha da transferência pendente (só Administrador, enquanto handoff_mode_pending) -->
@@ -2843,6 +2853,7 @@ function resetTenantState(){
   platformClients = [];
   clientBillingCache = {};
   expandedClientId = null;
+  activationReset();
   commercialCloseRequests = [];
   testPollStop();
   testHistory = [];
@@ -2905,6 +2916,7 @@ function showApp(){
   if(currentUser?.role === 'admin') loadProfessionalsFromServer();
   if(currentUser?.role === 'admin') loadOverviewFromServer();
   if(currentUser?.role === 'admin') waLoadRechargeBanner();
+  loadOwnActivation();
   startNotifications();
 }
 
@@ -3111,7 +3123,7 @@ function setTab(id, navEl, tabEl){
   if(tabEl) tabEl.classList.add('active');
   else document.querySelectorAll('.tab').forEach(t=>{if(t.getAttribute('onclick')?.includes("'"+id+"'"))t.classList.add('active');});
   document.getElementById('page-title').textContent = titles[id]||'';
-  if(id==='visao'){ loadOverviewFromServer(); waLoadRechargeBanner(); }
+  if(id==='visao'){ loadOverviewFromServer(); waLoadRechargeBanner(); loadOwnActivation(); }
   if(id==='whatsapp') loadWhatsappFromServer();
   if(id==='conversas') loadConversationsFromServer();
   if(id!=='testar') testPollStop();
@@ -3542,6 +3554,115 @@ async function loadOverviewFromServer(){
     console.error('[loadOverviewFromServer] erro:', e);
     // Silencioso: mantém os últimos números na tela.
   }
+}
+
+// ── REQUISITOS DE ATIVAÇÃO (somente leitura) ──
+// GET /api/activation (o próprio cliente) e GET /api/admin/clients/:id/activation (plataforma).
+// Todo texto vindo da API entra por textContent. O campo "authorization" não é usado.
+let ownActivationSeq = 0;          // descarta resposta atrasada (inclusive de outro login)
+let clientActivationCache = {};    // id -> { data }; data undefined = carregando, null = falhou
+
+function actEl(tag, className, text){
+  const el = document.createElement(tag);
+  if(className) el.className = className;
+  if(text != null) el.textContent = text;
+  return el;
+}
+
+// actions: { code: função } só com o que já existe na tela; action sem função fica só em texto.
+function activationItemEl(item, stateText, showMessage, actions){
+  const row = actEl('div', 'act-item');
+  row.appendChild(actEl('span', 'np-tag', stateText));
+  const main = actEl('div');
+  main.appendChild(actEl('div', '', item.label));
+  if(showMessage){
+    if(item.message) main.appendChild(actEl('div', 'act-msg', item.message));
+    const run = item.action && actions[item.action.code];
+    if(run){
+      const btn = actEl('button', 'btn btn-ghost btn-sm', item.action.label);
+      btn.type = 'button';
+      btn.addEventListener('click', run);
+      main.appendChild(btn);
+    }
+  }
+  row.appendChild(main);
+  return row;
+}
+
+function activationRender(box, data, { highlightMissing = false, actions = {} } = {}){
+  if(!box) return;
+  box.textContent = '';
+  box.style.display = 'none';
+  if(!data || !data.status_text || data.status === 'nao_se_aplica') return;
+
+  const head = actEl('div', 'card-head');
+  head.appendChild(actEl('span', 'card-title', data.status_text));
+  const body = actEl('div', 'act-body');
+
+  if(data.ready === true){
+    body.appendChild(actEl('div', '', 'Está tudo pronto.'));
+  }else{
+    if(highlightMissing && data.missing_text) body.appendChild(actEl('div', 'act-missing', data.missing_text));
+    (data.items || []).forEach(it => body.appendChild(activationItemEl(it, it.ok ? 'Ok' : 'Falta', !it.ok, actions)));
+  }
+
+  const warnings = data.warnings || [];
+  if(warnings.length){
+    const wrap = actEl('div', 'act-warnings');
+    warnings.forEach(w => wrap.appendChild(activationItemEl(w, 'Aviso', true, actions)));
+    body.appendChild(wrap);
+  }
+
+  box.appendChild(head);
+  box.appendChild(body);
+  box.style.display = '';
+}
+
+async function loadOwnActivation(){
+  const seq = ++ownActivationSeq;
+  const box = document.getElementById('activation-own');
+  if(currentUser?.role !== 'admin'){ activationRender(box, null); return; }
+  let data = null;
+  try{
+    const res = await apiFetch('/api/activation', { quiet: true });
+    if(res.ok) data = await res.json();
+  }catch(e){
+    console.error('[loadOwnActivation] erro:', e);
+  }
+  if(seq === ownActivationSeq) activationRender(box, data);
+}
+
+function renderClientActivation(id){
+  activationRender(document.getElementById(`client-activation-${id}`), clientActivationCache[id]?.data, {
+    highlightMissing: true,
+    actions: {
+      // "Editar o cliente": o formulário já está neste mesmo detalhe.
+      editar_cliente: () => {
+        const input = document.getElementById(`client-detail-displayName-${id}`);
+        if(input){ input.scrollIntoView({ block: 'center' }); input.focus(); }
+      },
+    },
+  });
+}
+
+// Só o cliente aberto (nunca um por linha da lista). O redesenho da lista reaproveita o cache.
+async function loadClientActivation(id){
+  if(clientActivationCache[id]){ renderClientActivation(id); return; }
+  const entry = clientActivationCache[id] = { data: undefined };
+  try{
+    const res = await apiFetch(`/api/admin/clients/${encodeURIComponent(id)}/activation`, { quiet: true });
+    entry.data = res.ok ? await res.json() : null;
+  }catch(e){
+    console.error('[loadClientActivation] erro:', e);
+    entry.data = null;
+  }
+  if(clientActivationCache[id] === entry) renderClientActivation(id);
+}
+
+function activationReset(){
+  ownActivationSeq++;
+  clientActivationCache = {};
+  activationRender(document.getElementById('activation-own'), null);
 }
 
 // ── VISÃO GERAL DA PLATAFORMA: métricas consolidadas (só platform admin) ──
@@ -6395,6 +6516,7 @@ async function loadPlatformClientsFromServer(){
     if(!res.ok) throw new Error(`Erro ${res.status}`);
     const data = await res.json();
     platformClients = data.clients || [];
+    clientActivationCache = {};   // lista recarregada (ex.: depois de salvar): busca os requisitos de novo
     renderClientsList();
   }catch(e){
     console.error('[loadPlatformClientsFromServer] erro:', e);
@@ -6434,13 +6556,17 @@ function renderClientsList(){
     </div>
     ${open ? `<div style="padding:20px 22px;border-bottom:1px solid var(--border);background:var(--bg);border-left:3px solid var(--accent-l)">${clientDetailHtml(c)}</div>` : ''}`;
   }).join('');
-  if(expandedClientId && shown.some(c => c.id === expandedClientId)) loadClientBilling(expandedClientId);
+  if(expandedClientId && shown.some(c => c.id === expandedClientId)){
+    loadClientBilling(expandedClientId);
+    loadClientActivation(expandedClientId);
+  }
 }
 
 // Acordeão: alterna o cliente aberto. Clicar no já aberto fecha; clicar em
 // outro fecha o anterior e abre o novo (só um expandedClientId por vez).
 function toggleClient(id){
   expandedClientId = (expandedClientId === id) ? null : id;
+  delete clientActivationCache[id];   // cada abertura do detalhe busca de novo
   renderClientsList();
 }
 
@@ -6556,6 +6682,7 @@ function clientDetailHtml(c){
   return `
     <div style="display:flex;flex-direction:column;gap:16px">
       <div id="client-detail-alert-${id}" class="form-alert" style="display:none"></div>
+      <div id="client-activation-${id}" class="card" style="display:none"></div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Razão social</div>
         <input id="client-detail-name-${id}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${c.name||''}">
