@@ -11528,6 +11528,7 @@ const WA_FAIL_TEXT = {
   pin_aguarde:             'A Meta bloqueou temporariamente novas tentativas de PIN deste número (foram muitas tentativas, ou rápidas demais). Aguarde e tente de novo mais tarde. Se o problema continuar, fale com o suporte.',
   registro_bloqueado:      'O registro deste número no WhatsApp está temporariamente bloqueado para proteger a sua conta: a Meta limita as tentativas.',
   registro_bloqueado_meta: 'A Meta bloqueou novas tentativas de registro deste número por 72 horas.',
+  coexistencia_nao_confirmada: 'Não conseguimos confirmar que este número está no aplicativo WhatsApp Business. Abra o aplicativo no celular, confira se o número está ativo nele e abra a conexão de novo.',
   // Gerais
   sem_resposta:      'A Meta ainda não respondeu à análise do número. Fale com o suporte.',
   erro_desconhecido:  'Ocorreu um erro inesperado na conexão. Tente de novo; se persistir, fale com o suporte.',
@@ -11544,6 +11545,7 @@ const WA_ERR_TEXT = {
   erro_interno:                     'Erro interno. Tente de novo; se persistir, fale com o suporte.',
   conexao_ja_online:                'O WhatsApp já está conectado. Atualize a página para ver o status.',
   dados_invalidos:                  'Não recebemos os dados da Meta. Refaça o passo 3.',
+  coexistencia_nao_confirmada:      'Não conseguimos confirmar que este número está no aplicativo WhatsApp Business. Abra o aplicativo no celular, confira se o número está ativo nele e abra a conexão de novo.',
 };
 
 let waConfig = null;       // config do GET /config
@@ -11553,6 +11555,8 @@ let waWho;                 // escolha de quem cadastra o cartão na Meta: undefi
 let waSdk = { state:'idle', inited:false };  // state: idle | loading | ready | error | noconfig
 let waSdkPromise = null, waWakeAt = 0;
 let waSess = null;         // sessão do popup da Meta: { code, ids, codeAt, done, timer }
+let waMode = null;         // escolha do cliente antes do popup: null | 'novo' (chip novo) | 'ja_uso' (número que já usa no WhatsApp Business); só na tela
+let waCoexRetry = false;   // /meta/complete respondeu coexistencia_nao_confirmada: mostra "Abrir a conexão de novo" no passo 3
 let waState = 'idle';      // idle | loading | error | ready
 let waLoadError = '';
 let waBusy = false;        // alguma ação (POST) em andamento
@@ -11638,7 +11642,7 @@ function waReset(){
   waStopPolling();
   waSeq++;
   waSessClose(true);
-  waFlowKind = 'none'; waWho = undefined;
+  waFlowKind = 'none'; waWho = undefined; waMode = null; waCoexRetry = false;
   setFormAlert('wa-meta-alert', '', '');
   waConfig = null; waConn = null;
   waState = 'idle'; waLoadError = ''; waBusy = false; waStatusMsg = null;
@@ -11737,12 +11741,17 @@ function renderWaStatus(){
     html += `<div class="wa-note">A atualização automática foi pausada. Use “Atualizar” para ver o status mais recente.</div>`;
   }
   html += msg;
+  // Reabrir o popup exige a escolha do caminho: com conexão, o passo 3 fica escondido, então a escolha aparece aqui.
+  const reopen = waFlowKind === 'meta' && ((c.can_retry === true && c.retry_action === 'reabrir_popup') || (waCoexRetry && !waSess));
+  if(reopen){
+    html += `<div style="margin-top:12px">${waModeGroupHtml('s')}${waMode ? '' : '<div class="field-hint" role="status" style="margin-top:10px">Escolha acima como você vai usar o número para poder abrir a conexão de novo.</div>'}</div>`;
+  }
   html += `<div class="wa-actions">
       <button type="button" class="btn btn-ghost btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRefreshNow()">Atualizar</button>
-      ${waFlowKind === 'meta' && c.can_retry === true ? `<button type="button" class="btn btn-accent btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRetry()">${c.retry_action === 'reabrir_popup' ? 'Abrir a conexão de novo' : 'Tentar de novo'}</button>` : ''}
+      ${reopen ? `<button type="button" class="btn btn-accent btn-sm" ${waBusy ? 'disabled' : ''}${waMode ? '' : ' aria-disabled="true"'} onclick="waMetaConnect(true)">Abrir a conexão de novo</button>` : (waFlowKind === 'meta' && c.can_retry === true ? `<button type="button" class="btn btn-accent btn-sm" ${waBusy ? 'disabled' : ''} onclick="waRetry()">Tentar de novo</button>` : '')}
     </div>
     <div class="wa-note">${waFlowKind !== 'meta' && c.can_retry === true ? 'Não é possível tentar de novo por aqui. Fale com o suporte. ' : ''}Para trocar o número ou desconectar, fale com o suporte.</div>`;
-  el.innerHTML = html;
+  waKeepModeFocus(() => { el.innerHTML = html; });
 }
 
 function renderWaSetup(){
@@ -11965,8 +11974,9 @@ async function waRetry(){
 function waValidate(){ renderWaConnectMeta(); }
 
 // Ponto de encaixe dos eventos do popup: o listener do postMessage da Meta e o FB.login chamam esta função;
-// o FINISH (ou o FINISH da coexistência) só guarda os IDs (o `code` chega à parte, pelo FB.login). Quem decide o caminho
-// é a Meta, pelo nome do evento; a tela não pergunta.
+// o FINISH (ou o FINISH da coexistência) só guarda os IDs (o `code` chega à parte, pelo FB.login). O cliente escolhe o
+// caminho ANTES de abrir o popup (waMode: número novo ou número que já usa); depois, o nome do evento que a Meta devolve
+// decide o que vai ao /meta/complete (coexistence:true só no evento de coexistência).
 async function waHandleSignupEvent(ev){
   waMetaNotify('', '');
   const d = ev.data || {};
@@ -12092,17 +12102,57 @@ function waMetaBtnState(){
   if(waSdk.state === 'noconfig') return { ...base, kind:'info', reason:'⚠ A conexão do WhatsApp está temporariamente indisponível. Fale com o nosso suporte.' };
   if(waSdk.state === 'error') return { ...base, kind:'info', retry:true, reason:'⚠ Não foi possível carregar a janela da Meta. Desative bloqueadores de anúncio nesta página e tente de novo.' };
   if(!waMetaChecksOk()) return { ...base, reason:'Marque os 2 itens do passo 1 para continuar.' };
+  if(!waMode) return { ...base, reason:'Escolha acima como você vai usar o número para continuar.' };
   return { ...base, enabled:true, reason:'' };
+}
+
+const WA_MODE_OPTS = {
+  novo:   'Quero usar um número novo',
+  ja_uso: 'Quero usar o número que já uso no WhatsApp Business',
+};
+const WA_MODE_WARN = 'O histórico de conversas e os contatos do aplicativo não são importados para a plataforma.';
+
+// A escolha aparece em dois lugares que nunca ficam visíveis juntos: no passo 3 (sem conexão, prefixo '') e no cartão de
+// status (com conexão, prefixo 's'), junto do botão de reabrir o popup. Ids e name levam o prefixo para não colidirem.
+function waModeGroupHtml(pref){
+  const lock = (waSess || waBusy) ? ' disabled' : '';
+  let h = `<div class="field-label" id="wa-${pref}mode-title">Como você vai usar o número?</div><div role="radiogroup" aria-labelledby="wa-${pref}mode-title">`;
+  Object.keys(WA_MODE_OPTS).forEach(k => {
+    h += `<div class="hc-opt${waMode === k ? ' on' : ''}"><label class="hc-opt-label" style="min-height:44px"><input type="radio" id="wa-${pref}mode-${k}" name="wa-${pref}mode" value="${k}"${waMode === k ? ' checked' : ''}${lock} onchange="waModePick('${k}','${pref}')"><span><b>${apuEsc(WA_MODE_OPTS[k])}</b>${waMode === k ? '<span class="pc-tag">✔ Escolhido</span>' : ''}</span></label></div>`;
+  });
+  h += '</div>';
+  if(waMode === 'ja_uso') h += `<div class="form-alert info" role="status" style="margin-top:10px">⚠ ${apuEsc(WA_MODE_WARN)}</div>`;
+  return h;
+}
+
+// Refaz o HTML sem perder o foco do teclado: se um botão de rádio da escolha estava focado, devolve o foco a ele.
+function waKeepModeFocus(fn){
+  const a = document.activeElement;
+  const id = (a && a.id && /^wa-s?mode-/.test(a.id)) ? a.id : null;
+  fn();
+  if(id){ const n = document.getElementById(id); if(n && document.activeElement !== n) n.focus(); }
+}
+
+function waModePick(v, pref){
+  if(!WA_MODE_OPTS[v] || waSess || waBusy) return;
+  waMode = v;
+  waCoexRetry = false;
+  renderWaConnectMeta();
+  renderWaStatus();
+  const n = document.getElementById(`wa-${pref || ''}mode-${v}`);   // foco no botão escolhido, mesmo se o HTML foi refeito
+  if(n) n.focus();
 }
 
 function renderWaConnectMeta(){
   const el = document.getElementById('wa-meta-connect');
   if(!el) return;
   const st = waMetaBtnState();
-  el.innerHTML =
+  const modeHtml = waModeGroupHtml('') + '<div style="height:12px"></div>';
+  waKeepModeFocus(() => { el.innerHTML = modeHtml +
     `<button type="button" class="btn btn-accent wa-btn-tall wa-meta-btn" id="wa-meta-btn" style="width:100%"${st.enabled ? '' : ' aria-disabled="true"'}${st.reason ? ' aria-describedby="wa-meta-reason"' : ''} onclick="waMetaConnect()">${st.busy ? '<span class="busy-spin" aria-hidden="true"></span>' : ''}${apuEsc(st.label)}</button>` +
     (st.reason ? `<div id="wa-meta-reason" class="${st.kind === 'info' ? 'form-alert info' : 'field-hint'}" role="status" style="margin-top:10px">${apuEsc(st.reason)}</div>` : '') +
-    (st.retry ? `<div class="wa-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="waPrepare(true)">Tentar de novo</button></div>` : '');
+    (st.retry ? `<div class="wa-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="waPrepare(true)">Tentar de novo</button></div>` : '') +
+    (waCoexRetry && !waSess && !waBusy ? `<div class="wa-actions"><button type="button" class="btn btn-accent btn-sm" onclick="waMetaConnect(true)">Abrir a conexão de novo</button></div>` : ''); });
 }
 
 // Mensagem do fluxo real: no cartão de status se já há conexão, senão no aviso do passo 3.
@@ -12235,12 +12285,21 @@ function waMetaConnect(fromRetry){
     waMetaNotify('A janela da Meta ainda não está pronta. Aguarde alguns segundos e tente de novo.', 'info');
     return;
   }
+  if(!waMode){
+    waMetaNotify('Escolha acima como você vai usar o número e tente de novo.', 'info');
+    return;
+  }
   waMetaNotify('', '');
+  waCoexRetry = false;
   waSessOpen();
   waMetaStartCall();   // sem await: não pode atrasar o popup
+  // ATENÇÃO: esta diferença entre os dois caminhos (featureType só em "número que já uso") segue a documentação da Meta,
+  // mas AINDA NÃO FOI PROVADA com a Meta real; só o teste com número real confirma (na v5 a coexistência pode vir ligada por padrão).
+  const extras = waMode === 'ja_uso'
+    ? { setup:{}, featureType:'whatsapp_business_app_onboarding', sessionInfoVersion:'3' }
+    : { setup:{} };
   try{
-    window.FB.login(waOnLogin, { config_id: waConfig.config_id, response_type:'code', override_default_response_type:true,
-      extras:{ setup:{}, featureType:'whatsapp_business_app_onboarding', sessionInfoVersion:'3' } });
+    window.FB.login(waOnLogin, { config_id: waConfig.config_id, response_type:'code', override_default_response_type:true, extras });
   }catch(e){
     waSessClose();
     waMetaNotify('Não foi possível abrir a janela da Meta. Tente de novo.', 'error');
@@ -12368,7 +12427,10 @@ async function waMetaComplete(s){
     waStartPolling();
   }else{
     waSessClose();
+    // waRequest só expõe `code` (não a `action` do corpo do erro): o botão de reabrir vale só para este código.
+    waCoexRetry = !!(r && r.code === 'coexistencia_nao_confirmada');
     waMetaNotify(r && waTransient(r) ? 'Não conseguimos falar com o servidor a tempo. Tente de novo.' : waErrorText(r || { status:0 }), 'error');
+    renderWaConnectMeta();
   }
 }
 
