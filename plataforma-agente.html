@@ -353,7 +353,21 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .act-item{display:flex;align-items:flex-start;gap:10px;padding:6px 0}
 .act-item .np-tag{flex-shrink:0;min-width:52px;text-align:center}
 .act-msg{color:var(--muted);font-size:12px}
-.act-item .btn{margin-top:6px}
+.act-item .btn{margin-top:6px;min-height:40px}
+/* Parte 3 do cadastro: nome da empresa, confirmação do horário, modelo e guia. Estado sempre em texto (✓ / ⚠). */
+.p3-state{font-weight:700;font-size:13px;line-height:1.45;margin-bottom:10px;overflow-wrap:anywhere}
+.p3-msg{font-size:13px;line-height:1.45;margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);overflow-wrap:anywhere}
+.p3-msg[hidden]{display:none}
+.p3-msg.err{background:var(--red-l);color:#991B1B}
+.p3-msg.ok{background:var(--green-l);color:#065F46}
+.p3-row{display:flex;flex-wrap:wrap;gap:8px}
+.p3-btn{min-height:40px}
+.p3-input{min-height:40px}
+.p3-note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
+.kb-btns{display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.kb-btns .btn[hidden],.kb-replaced[hidden],.template-desc[hidden]{display:none}
+.kb-replaced{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--amber-l);color:#92400E;border:2px solid var(--amber);border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;font-weight:600;line-height:1.45}
+.kb-replaced span{flex:1 1 220px;overflow-wrap:anywhere}
 .act-warnings{border-top:1px solid var(--border);margin-top:10px;padding-top:6px;color:var(--muted);font-size:12px}
 /* Autorização do agente: a situação vai sempre escrita. */
 .act-note{font-weight:700;margin-top:8px}
@@ -545,6 +559,7 @@ label.field-label{display:block}
   .ho-banner{padding:10px 16px}
   .template-card{flex-wrap:wrap}
   .template-card .btn{width:100%}
+  .kb-btns{width:100%}
   .notif-panel{position:fixed;top:52px;left:8px;right:8px;width:auto;max-height:min(72vh,520px)}
   .toast{left:16px;right:16px;bottom:16px;max-width:none}
 }
@@ -857,8 +872,16 @@ label.field-label{display:block}
         <div class="template-info">
           <div class="template-title">Modelo de documento de conhecimento</div>
           <div class="template-desc">Baixe o modelo, preencha com as informações da sua empresa e faça o upload abaixo. Você pode carregar múltiplos documentos — o agente usa todos como fonte de conhecimento.</div>
+          <div class="template-desc" id="kb-guide-hint" style="margin-top:6px;font-weight:600" hidden>Leia o guia antes de preencher o modelo.</div>
         </div>
-        <button class="btn btn-accent" onclick="downloadTemplate()">⬇ Baixar modelo</button>
+        <div class="kb-btns">
+          <button type="button" class="btn btn-accent p3-btn" id="kb-btn-template" onclick="downloadTemplate()">⬇ Baixar modelo (.txt)</button>
+          <button type="button" class="btn btn-ghost p3-btn" id="kb-btn-guide" onclick="downloadGuide()" hidden>⬇ Baixar guia (.txt)</button>
+        </div>
+      </div>
+      <div class="kb-replaced" id="kb-replaced-notice" role="status" hidden>
+        <span id="kb-replaced-text"></span>
+        <button type="button" class="btn btn-ghost p3-btn" onclick="kbReplacedDismiss()">Entendi</button>
       </div>
 
       <div class="kb-layout">
@@ -1082,6 +1105,25 @@ label.field-label{display:block}
             <button type="button" class="btn btn-ghost" onclick="handoffTestAlert()">Testar aviso</button>
           </div>
           <div class="field-hint">“Testar aviso” só toca o bipe e mostra a faixa de aviso no topo com um exemplo, neste navegador.</div>
+        </div>
+      </div>
+      <!-- Nome da empresa (só Administrador; GET/PATCH /api/business-name). Fica oculto se o backend disser nome_negocio_indisponivel. -->
+      <div class="admin-only">
+        <div class="card" id="bn-card" style="margin-bottom:16px;display:none">
+          <div class="cfg-section">
+            <div class="cfg-title">🏢 Nome da empresa</div>
+            <div class="p3-state" id="bn-state" role="status"></div>
+            <div class="field-group">
+              <label class="field-label" for="bn-input">Nome da empresa</label>
+              <input class="field p3-input" id="bn-input" type="text" autocomplete="off" maxlength="100" aria-describedby="bn-hint bn-msg" oninput="bnClearMsg()">
+              <div class="field-hint" id="bn-hint">De 1 a 100 caracteres.</div>
+            </div>
+            <div class="p3-row">
+              <button type="button" class="btn btn-accent p3-btn" id="bn-save" onclick="bnSave()">Salvar nome</button>
+            </div>
+            <div class="p3-msg" id="bn-msg" role="alert" hidden></div>
+            <div class="p3-note">Atenção: a troca muda como o agente se apresenta aos clientes (“Olá! Aqui é a …, do/da nome da empresa”). Depois do primeiro preenchimento, o nome pode ser trocado até 3 vezes no total, e não dá para desfazer.</div>
+          </div>
         </div>
       </div>
       <div class="cfg-grid">
@@ -2862,6 +2904,8 @@ function resetTenantState(){
   heldReset();
   profissionais = [];
   agendaReset();
+  kbTemplateReset();
+  bnReset();
   profContractedLimit = null;
   profActiveCount = null;
   colabContractedLimit = null;
@@ -3147,7 +3191,8 @@ function setTab(id, navEl, tabEl){
   if(id==='conversas') loadConversationsFromServer();
   if(id!=='testar') testPollStop();
   if(id==='testar'){ syncKbToTest(); testPollStart(); }
-  if(id==='conhecimento') loadKnowledgeFromServer();
+  if(id==='conhecimento'){ loadKnowledgeFromServer(); loadKbTemplate(); }
+  if(id==='config') bnLoad();
   if(id==='fiscal') loadFiscalFromServer();
   if(id==='profissionais') loadProfessionalsFromServer();
   if(id==='agendamentos') loadAppointmentsFromServer();
@@ -3324,6 +3369,7 @@ async function finishAddWork(file, content, ext){
       return;
     }
     showToast(`✓ ${file.name} salvo! (${data.document.word_count} palavras)`);
+    if(typeof data.replaced_example === 'string' && data.replaced_example) kbReplacedShow(data.replaced_example);
     await loadKnowledgeFromServer();
     syncKbToTest();
   }catch(e){
@@ -3515,13 +3561,74 @@ TOM DE VOZ:
 INFORMAÇÕES ADICIONAIS:
 [Qualquer outra informação relevante que o agente deva saber]`;
 
-function downloadTemplate(){
-  const blob = new Blob([TEMPLATE], {type:'text/plain;charset=utf-8'});
+// Modelo e guia vêm do backend (GET /api/knowledge/template → { version, filename, content, guide }).
+// O download é local (Blob), sem outra rota. Guia vazio ou nulo: o botão e a frase do guia ficam ocultos.
+const KB_GUIDE_FILENAME = 'guia-base-de-conhecimento.txt';
+let kbTemplate = null;     // última resposta válida do backend
+let kbTemplateSeq = 0;     // descarta resposta atrasada (inclusive de outro login)
+
+function kbTemplatePaint(){
+  const hasGuide = !!(kbTemplate && typeof kbTemplate.guide === 'string' && kbTemplate.guide.trim());
+  const g = document.getElementById('kb-btn-guide');
+  const h = document.getElementById('kb-guide-hint');
+  if(g) g.hidden = !hasGuide;
+  if(h) h.hidden = !hasGuide;
+}
+async function loadKbTemplate(){
+  const seq = ++kbTemplateSeq;
+  let data = null;
+  try{
+    const res = await apiFetch('/api/knowledge/template', { quiet: true });
+    if(res.ok) data = await res.json();
+  }catch(e){
+    console.error('[loadKbTemplate] erro:', e);
+  }
+  if(seq !== kbTemplateSeq) return null;
+  kbTemplate = data && typeof data.content === 'string' ? data : null;
+  kbTemplatePaint();
+  return kbTemplate;
+}
+function kbSaveTextFile(filename, text){
+  const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'modelo-conhecimento-agente.txt';
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);   // alguns navegadores de celular só baixam com o link dentro da página
   a.click();
-  showToast('✓ Modelo baixado! Preencha e faça o upload.');
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+}
+async function downloadTemplate(){
+  const t = kbTemplate || await loadKbTemplate();
+  if(!t){ showToast('⚠ Não foi possível baixar o modelo agora. Tente de novo em instantes.', 7000); return; }
+  kbSaveTextFile(typeof t.filename === 'string' && t.filename ? t.filename : 'modelo-conhecimento-agente.txt', t.content);
+  showToast(t.guide ? '✓ Modelo baixado! Leia o guia antes de preencher.' : '✓ Modelo baixado! Preencha e faça o upload.');
+}
+async function downloadGuide(){
+  const t = kbTemplate || await loadKbTemplate();
+  if(!t || typeof t.guide !== 'string' || !t.guide.trim()){ showToast('⚠ Não foi possível baixar o guia agora. Tente de novo em instantes.', 7000); return; }
+  kbSaveTextFile(KB_GUIDE_FILENAME, t.guide);
+  showToast('✓ Guia baixado! Leia antes de preencher o modelo.');
+}
+
+// Aviso do exemplo substituído: POST /api/knowledge devolve replaced_example (NOME do exemplo desativado, ou null).
+function kbReplacedShow(name){
+  const box = document.getElementById('kb-replaced-notice');
+  const txt = document.getElementById('kb-replaced-text');
+  if(!box || !txt) return;
+  txt.textContent = `⚠ Aviso: o exemplo que veio na sua conta (“${name}”) foi desativado, não apagado, porque você enviou o seu arquivo.`;
+  box.hidden = false;
+}
+function kbReplacedDismiss(){
+  const box = document.getElementById('kb-replaced-notice');
+  if(box) box.hidden = true;
+}
+function kbTemplateReset(){
+  kbTemplateSeq++;
+  kbTemplate = null;
+  kbTemplatePaint();
+  kbReplacedDismiss();
 }
 
 // ── VISÃO GERAL: KPIs reais (GET /api/overview?period=hoje|7d|mes) ──
@@ -3663,7 +3770,145 @@ async function loadOwnActivation(){
   }catch(e){
     console.error('[loadOwnActivation] erro:', e);
   }
-  if(seq === ownActivationSeq) activationRender(box, data, { own: true });
+  if(seq === ownActivationSeq) activationRender(box, data, {
+    own: true,
+    actions: {
+      // Só o que o backend manda em item.action.code; o botão leva ao campo que resolve a falta.
+      editar_nome_negocio: bnOpenFromChecklist,
+      abrir_profissionais: () => setTab('profissionais'),
+      abrir_base_conhecimento: () => setTab('conhecimento'),
+      abrir_whatsapp: () => setTab('whatsapp'),
+      // A escolha da transferência fica no cartão do topo de Configurações.
+      abrir_transferencia: () => { setTab('config'); document.getElementById('hc-card')?.scrollIntoView({ block: 'start' }); },
+      // O cartão "Valor da consulta" fica no topo da aba Profissionais.
+      abrir_valor_consulta: () => setTab('profissionais'),
+    },
+  });
+}
+
+// ── NOME DA EMPRESA (só Administrador) ──
+// GET /api/business-name → { display_name, max_length }; PATCH { display_name } → { display_name, changed }.
+// O backend NÃO informa quantas trocas restam: a tela não mostra contagem. No 409 limite_trocas_nome mostra a
+// mensagem dele e bloqueia o campo nesta sessão. Regras (1 a 100 caracteres, limite de trocas) são do backend.
+const BN_FALLBACK = {
+  nome_invalido: 'Informe o nome da empresa, de 1 a 100 caracteres.',
+  somente_admin: 'Só o administrador da empresa pode alterar o nome.',
+  cliente_nao_encontrado: 'Não encontramos a empresa. Entre de novo e tente outra vez.',
+  limite_trocas_nome: 'O limite de trocas do nome foi atingido. Fale com o suporte.',
+  migracao_pendente: 'O sistema está em atualização. Tente de novo em alguns minutos.',
+};
+let bn = { name: null, max: 100, blocked: false, shown: false };
+let bnSeq = 0, bnPromise = Promise.resolve();
+
+function bnReset(){
+  bnSeq++;
+  bn = { name: null, max: 100, blocked: false, shown: false };
+  bnPromise = Promise.resolve();
+  const card = document.getElementById('bn-card');
+  if(card) card.style.display = 'none';
+  const input = document.getElementById('bn-input');
+  if(input){ input.value = ''; input.disabled = false; }
+  const btn = document.getElementById('bn-save');
+  if(btn){ btn.disabled = false; btn.removeAttribute('aria-disabled'); }
+  bnClearMsg();
+}
+function bnMsg(kind, text){
+  const el = document.getElementById('bn-msg');
+  if(!el) return;
+  el.textContent = text;
+  el.className = `p3-msg ${kind}`;
+  el.hidden = false;
+}
+function bnClearMsg(){
+  const el = document.getElementById('bn-msg');
+  if(el){ el.hidden = true; el.textContent = ''; }
+}
+function bnPaint(){
+  const card = document.getElementById('bn-card');
+  if(!card) return;
+  card.style.display = bn.shown ? '' : 'none';
+  const st = document.getElementById('bn-state');
+  if(st) st.textContent = bn.name ? `✓ Nome da empresa: ${bn.name}` : '⚠ Nome da empresa ainda não preenchido';
+  const input = document.getElementById('bn-input');
+  if(input){ input.maxLength = bn.max; input.disabled = bn.blocked; }
+  const hint = document.getElementById('bn-hint');
+  if(hint) hint.textContent = `De 1 a ${bn.max} caracteres.`;
+  const btn = document.getElementById('bn-save');
+  if(btn) btn.disabled = bn.blocked;
+}
+function bnLoad(){
+  if(currentUser?.role !== 'admin') return bnPromise;
+  const seq = ++bnSeq;
+  bnPromise = (async () => {
+    try{
+      const res = await apiFetch('/api/business-name', { quiet: true });
+      const data = await res.json().catch(() => ({}));
+      if(seq !== bnSeq) return;
+      if(res.ok){
+        bn.name = typeof data.display_name === 'string' && data.display_name ? data.display_name : null;
+        bn.max = Number.isInteger(data.max_length) && data.max_length > 0 ? data.max_length : 100;
+        bn.shown = true;
+        const input = document.getElementById('bn-input');
+        if(input) input.value = bn.name || '';
+        bnPaint();
+      }else{
+        bn.shown = false;   // nome_negocio_indisponivel (Instalação de Vendas) ou erro: a tela não aparece
+        bnPaint();
+      }
+    }catch(e){
+      console.error('[bnLoad] erro:', e);
+    }
+  })();
+  return bnPromise;
+}
+// Botão do checklist (action.code === 'editar_nome_negocio'): abre Configurações e põe o cursor no campo.
+async function bnOpenFromChecklist(){
+  setTab('config');
+  await bnPromise;
+  const card = document.getElementById('bn-card');
+  const input = document.getElementById('bn-input');
+  if(card && card.style.display !== 'none' && input){
+    card.scrollIntoView({ block: 'start' });
+    if(!input.disabled) input.focus({ preventScroll: true });
+  }
+}
+function bnSave(){
+  if(bn.blocked) return;
+  return withBusy('bn', document.getElementById('bn-save'), 'Salvando…', bnSaveWork);
+}
+async function bnSaveWork(){
+  const input = document.getElementById('bn-input');
+  if(!input) return;
+  const value = input.value.trim();
+  bnClearMsg();
+  if(bn.name && value !== bn.name){
+    // Troca de um nome já preenchido: gasta uma das trocas e não volta atrás.
+    if(!confirm(`Trocar o nome da empresa para “${value}”?\n\nA troca conta no limite de 3 trocas e muda como o agente se apresenta aos clientes. Não dá para desfazer.`)) return;
+  }
+  try{
+    const res = await apiFetch('/api/business-name', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ display_name: value }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok){
+      const code = typeof data.code === 'string' ? data.code : '';
+      if(code === 'nome_negocio_indisponivel'){ bn.shown = false; bnPaint(); return; }
+      if(code === 'limite_trocas_nome'){ bn.blocked = true; bnPaint(); }
+      bnMsg('err', `⚠ ${data.error || BN_FALLBACK[code] || 'Não foi possível salvar o nome. Nada foi alterado.'}`);
+      if(code === 'nome_invalido' && !bn.blocked) input.focus();
+      return;
+    }
+    bn.name = typeof data.display_name === 'string' && data.display_name ? data.display_name : null;
+    input.value = bn.name || '';
+    bnPaint();
+    bnMsg('ok', data.changed === false ? 'O nome já era esse. Nada foi alterado.' : '✓ Nome da empresa salvo.');
+    loadOwnActivation();   // o checklist pode ter deixado de apontar a falta
+  }catch(e){
+    console.error('[bnSave] erro:', e);
+    bnMsg('err', '⚠ Não foi possível conectar ao servidor. Nada foi alterado.');
+  }
 }
 
 function renderClientActivation(id){
@@ -4877,6 +5122,7 @@ function selectProf(id){
         <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Informe os horários de atendimento em cada dia. Dia sem horário = não atende. Depois de ajustar, clique em ${isAdmin ? 'Salvar alterações' : 'Salvar minha agenda'}.</div>
         <div id="ag-wrap-${id}">${agendaHtml(id, canEditThis)}</div>
       </div>
+      <div id="sc-wrap-${id}">${scInnerHtml(id)}</div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Duração de cada agendamento</div>
         <div style="display:flex;gap:8px;align-items:center">
@@ -4926,6 +5172,7 @@ const agendaUi = {};      // id -> { errors:{dia:{head:[],idx:{i:[msgs]}}}, bann
 function agendaReset(){
   Object.keys(agendaDraft).forEach(k => delete agendaDraft[k]);
   Object.keys(agendaUi).forEach(k => delete agendaUi[k]);
+  Object.keys(scUi).forEach(k => delete scUi[k]);
 }
 function agEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function agMin(h){ const m = /^(\d{2}):(\d{2})$/.exec(h || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
@@ -4959,6 +5206,7 @@ function agendaDiasDe(p){
 }
 // Ao abrir a ficha de outra pessoa: faixas, mensagens e painel de cópia não acompanham.
 function agendaSaiDaFicha(antigo, novo){
+  if(antigo && antigo !== novo) delete scUi[antigo];
   if(!antigo || antigo === novo || !agendaUi[antigo]) return;
   Object.assign(agendaUi[antigo], { errors:{}, banner:null, aviso:null, msg:null, copy:null });
 }
@@ -5258,6 +5506,7 @@ function agendaTrataErro(id, code, data, temAgenda){
 // Sucesso: descarta o rascunho (a tela volta a refletir o servidor) e guarda o aviso, se vier.
 function agendaSalvou(id, data){
   delete agendaDraft[id];
+  delete scUi[id];
   const ui = agUi(id);
   ui.errors = {}; ui.banner = null; ui.msg = null; ui.copy = null; ui.aviso = null;
   const w = (data && Array.isArray(data.warnings) ? data.warnings : []).find(x => x && x.code === 'agendamentos_fora_da_agenda');
@@ -5271,6 +5520,101 @@ function agendaMostraAviso(id){
 function agendaFechaAviso(id){
   agUi(id).aviso = null;
   agendaRepaint(id);
+}
+
+// ── CONFIRMAR O HORÁRIO ──
+// POST /api/professionals/:id/confirm-schedule, corpo { agenda_semanal } = a agenda que a tela mostra (o servidor
+// compara com a gravada). Só o backend diz se está confirmado: a tela mostra o que vier em schedule_confirmed_at
+// (null = não confirmado), sem deduzir. O PATCH da ficha nunca confirma. Colaborador não tem confirmação.
+const SC_FALLBACK = {
+  somente_proprio: 'Você só pode confirmar o seu próprio horário.',
+  agenda_vazia: 'Cadastre antes os dias e horários de atendimento.',
+  agenda_mudou: 'A agenda mudou depois que esta tela abriu.',
+  colaborador_sem_confirmacao: 'Colaborador não tem horário para confirmar.',
+  profissional_nao_encontrado: 'Profissional não encontrado.',
+  migracao_pendente: 'O sistema está em atualização. Tente de novo em alguns minutos.',
+};
+const scUi = {};   // id -> { kind:'err'|'ok', text }: resultado da última tentativa
+
+function scFmtDate(v){
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+// Conteúdo do bloco; vazio quando o backend não manda o campo ou a pessoa é colaboradora.
+function scInnerHtml(id){
+  const p = profissionais.find(x => x.id === id);
+  if(!p || p.role === 'colaborador' || !('schedule_confirmed_at' in p)) return '';
+  const edit = podeEditarProf(id);
+  const at = p.schedule_confirmed_at;
+  const dt = at ? scFmtDate(at) : '';
+  const state = at ? `✓ Horário confirmado${dt ? ' em ' + dt : ''}` : '⚠ Horário ainda não confirmado';
+  const ui = scUi[id];
+  return `
+    <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Horário de atendimento</div>
+    <div class="p3-state" role="status">${agEsc(state)}</div>
+    ${edit && !at ? `
+      <div class="p3-row"><button type="button" class="btn btn-accent p3-btn" onclick="scConfirm('${id}',this)">Confirmar horário</button></div>
+      <div class="p3-note">Confira a agenda semanal acima, salve as alterações e então confirme que o horário de atendimento está pronto.</div>` : ''}
+    ${ui ? `<div class="p3-msg ${ui.kind}" role="alert">${agEsc(ui.text)}</div>` : ''}`;
+}
+function scRepaint(id){
+  const w = document.getElementById(`sc-wrap-${id}`);
+  if(w) w.innerHTML = scInnerHtml(id);
+}
+function scSet(id, kind, text){
+  scUi[id] = { kind, text };
+  scRepaint(id);
+}
+function scConfirm(id, btn){
+  return withBusy('sc:' + id, btn, 'Confirmando…', () => scConfirmWork(id));
+}
+async function scConfirmWork(id){
+  const p = profissionais.find(x => x.id === id);
+  if(!p) return;
+  delete scUi[id];
+  const base = agBase(p), dias = agDraft(id);
+  if(!base || !dias){
+    scSet(id, 'err', '⚠ O servidor ainda não enviou a agenda semanal. Recarregue a página mais tarde.');
+    return;
+  }
+  // A tela precisa mostrar exatamente a agenda gravada: com alteração ainda não salva, nada é enviado.
+  if(diasOrdem.some(d => JSON.stringify(agSorted(dias[d])) !== JSON.stringify(base[d]))){
+    scSet(id, 'err', '⚠ Há alterações na agenda que ainda não foram salvas. Salve as alterações e depois confirme o horário.');
+    return;
+  }
+  try{
+    const res = await apiFetch(`/api/professionals/${encodeURIComponent(id)}/confirm-schedule`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agenda_semanal: base }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok){
+      const code = typeof data.code === 'string' ? data.code : '';
+      if(code === 'agenda_invalida' && agendaTrataErro(id, code, data, true)) return;   // marca os dias com problema
+      const txt = `⚠ ${data.error || SC_FALLBACK[code] || 'Não foi possível confirmar o horário. Nada foi alterado.'}`;
+      if(code === 'agenda_mudou'){
+        await loadProfessionalsFromServer();   // recarrega e pede para conferir de novo
+        scUi[id] = { kind: 'err', text: `${txt} Confira a agenda abaixo e confirme de novo.` };
+        selectProf(id);
+        return;
+      }
+      if(code === 'profissional_nao_encontrado'){
+        showToast(txt, 7000);
+        await refreshProfessionalsView();
+        return;
+      }
+      scSet(id, 'err', txt);
+      return;
+    }
+    if(!profAplicaRespostaPatch(id, data)) await loadProfessionalsFromServer();
+    scRepaint(id);   // o estado em texto vem do que o backend devolveu em schedule_confirmed_at
+    showToast(profissionais.find(x => x.id === id)?.schedule_confirmed_at ? '✓ Horário confirmado.' : '⚠ O horário ainda não aparece como confirmado. Confira a ficha.', 7000);
+    loadOwnActivation();   // o checklist pode ter deixado de apontar a falta
+  }catch(e){
+    console.error('[confirmSchedule] erro:', e);
+    scSet(id, 'err', '⚠ Não foi possível conectar ao servidor. Nada foi alterado.');
+  }
 }
 
 function updatePerm(id, val){
