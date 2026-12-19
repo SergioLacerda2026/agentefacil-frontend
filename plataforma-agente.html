@@ -258,6 +258,38 @@ button.st-btn{cursor:pointer}
 .tag-amber{background:var(--amber-l);color:#92400E}
 .tag-accent{background:var(--accent-l);color:var(--accent)}
 
+/* ── VISÃO GERAL: funil de atendimentos ──
+   Cores só da paleta da identidade visual: texto Azul-marinho profundo #152542 e Azul-acinzentado escuro #2E3F58,
+   bordas Cinza-azulado muito claro #DCE4E9, destaque Azul claro #D9E6F5. Nenhum estado depende só de cor: todo estado vem em texto. */
+.ov-error[hidden],#ov-legacy[hidden]{display:none}
+.ov-error{background:#D9E6F5;border:2px solid #152542;color:#152542;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:14px;font-weight:600;line-height:1.5;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.ov-error-text{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.ov-status{font-size:13px;color:#2E3F58;margin:0 0 12px;line-height:1.5;overflow-wrap:anywhere}
+.ov-status:empty{display:none}
+.ov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-bottom:16px}
+.ov-card{background:#fff;border:1px solid #DCE4E9;border-radius:16px;padding:20px 22px;color:#152542;min-width:0}
+.ov-card.wide{grid-column:1/-1}
+.ov-label{font-size:13px;font-weight:700;color:#2E3F58;margin-bottom:10px;line-height:1.4}
+.ov-val{font-size:34px;font-weight:700;letter-spacing:-.8px;line-height:1.05;color:#152542;overflow-wrap:anywhere}
+.ov-val.minor{font-size:22px}
+.ov-val.word{font-size:20px;letter-spacing:0}
+.ov-sub{font-size:14px;color:#152542;margin-top:10px;line-height:1.5}
+.ov-small{font-size:12px;color:#2E3F58;margin-top:6px;line-height:1.5;overflow-wrap:anywhere}
+.ov-small b,.ov-sub b{color:#152542}
+.ov-sec-title{font-size:15px;font-weight:700;color:#152542;margin-bottom:4px;line-height:1.4}
+.ov-rates{display:flex;flex-wrap:wrap;gap:16px 32px;margin-top:4px}
+.ov-rate{flex:1 1 200px;min-width:0}
+.ov-rows{margin-top:8px}
+.ov-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;padding:9px 0;border-bottom:1px solid #DCE4E9;font-size:14px;color:#152542;line-height:1.45}
+.ov-row:last-child{border-bottom:none}
+.ov-row-label{flex:1 1 180px;min-width:0}
+.ov-row-val{font-weight:700;text-align:right;flex:0 1 auto;overflow-wrap:anywhere}
+.ov-row-note{flex:1 1 100%;font-size:12px;font-weight:400;color:#2E3F58;line-height:1.5;overflow-wrap:anywhere}
+.ov-note{background:#D9E6F5;color:#152542;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:16px;overflow-wrap:anywhere}
+.ov-help{margin-bottom:16px;font-size:13px;color:#2E3F58;line-height:1.5}
+.ov-help summary{cursor:pointer;font-weight:700;color:#152542;min-height:32px;padding:6px 0}
+.ov-help p{margin:6px 0}
+
 /* ── KNOWLEDGE BASE ── */
 .kb-layout{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .kb-layout>div{min-width:0}
@@ -825,7 +857,14 @@ label.field-label{display:block}
             <option value="mes">Este mês</option>
           </select>
         </div>
-        <div class="grid-4" style="margin-bottom:0">
+        <div id="ov-error" class="ov-error" role="alert" hidden>
+          <span class="ov-error-text" id="ov-error-text"></span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="loadOverviewFromServer()">Tentar de novo</button>
+        </div>
+        <div id="ov-status" class="ov-status" role="status" aria-live="polite"></div>
+        <div id="ov-body"></div>
+        <!-- Os 4 números de sempre: aparecem só quando o funil não vem (indisponível ou ausente). -->
+        <div class="grid-4" id="ov-legacy" style="margin-bottom:0" hidden>
           <div class="kpi"><div class="kpi-label">Mensagens</div><div class="kpi-val" id="kpi-mensagens">—</div><div class="kpi-sub"></div></div>
           <div class="kpi"><div class="kpi-label">Agendamentos</div><div class="kpi-val" id="kpi-agendamentos">—</div><div class="kpi-sub"></div></div>
           <div class="kpi"><div class="kpi-label">Taxa de conversão</div><div class="kpi-val" id="kpi-conversao">—</div><div class="kpi-sub"></div></div>
@@ -3634,8 +3673,18 @@ function kbTemplateReset(){
 // ── VISÃO GERAL: KPIs reais (GET /api/overview?period=hoje|7d|mes) ──
 // Só admin do cliente. Período é estado de UI (não persiste): começa em 'hoje'
 // e volta pra 'hoje' no resetTenantState. Chamado eager no showApp() e lazy no
-// setTab('visao'). Falha silenciosa, igual loadSettingsFromServer.
+// setTab('visao'). Falha ao carregar mostra erro em texto com "Tentar de novo" (nunca vira zero); a renovação
+// automática que falha mantém os números na tela e avisa em texto.
 let overviewPeriod = 'hoje';
+
+// Estado da tela: idle (nada pedido) | loading | ready | error. `data` é a resposta inteira da rota; `at` é a hora do
+// último carregamento certo; `note` é o aviso de atualização que falhou (os números na tela continuam sendo os de `at`).
+let overviewState = { status: 'idle', period: null, data: null, at: 0, note: '', message: '' };
+let overviewSeq = 0;            // só vale a resposta do último pedido (ignora resposta fora de ordem, de outro período ou de outro login)
+let overviewFetchedAt = 0;      // quando o último pedido terminou (Date.now()), para a renovação automática
+let overviewBodySig = '';       // assinatura do que o corpo mostra: só redesenha se mudou (sem piscar a tela)
+const OVERVIEW_REFRESH_MS = 3 * 60 * 1000;   // renova a cada 3 minutos com a Visão geral aberta e a aba do navegador visível
+const OVERVIEW_BACK_MS = 30 * 1000;          // ao voltar para a aba do navegador, renova se os números têm mais de 30 s
 
 function setOverviewPeriod(p){
   overviewPeriod = p;
@@ -3658,7 +3707,11 @@ function renderOverviewKpis(k){
 }
 
 function clearOverviewKpis(){
+  overviewSeq++;   // qualquer resposta ainda a caminho é de outro login: descarta
   overviewPeriod = 'hoje';
+  overviewState = { status: 'idle', period: null, data: null, at: 0, note: '', message: '' };
+  overviewFetchedAt = 0;
+  overviewBodySig = '';
   const sel = document.getElementById('overview-period');
   if(sel) sel.value = 'hoje';
   ['kpi-mensagens','kpi-agendamentos','kpi-conversao','kpi-transferencias'].forEach(id=>{
@@ -3667,20 +3720,325 @@ function clearOverviewKpis(){
   });
   const sub = document.getElementById('kpi-transferencias-sub');
   if(sub) sub.textContent = '';
+  const body = document.getElementById('ov-body');
+  if(body) body.textContent = '';
+  const legacy = document.getElementById('ov-legacy');
+  if(legacy) legacy.hidden = true;
+  const err = document.getElementById('ov-error');
+  if(err) err.hidden = true;
+  const st = document.getElementById('ov-status');
+  if(st) st.textContent = '';
 }
 
-async function loadOverviewFromServer(){
-  if(currentUser?.role !== 'admin') return;
-  try{
-    const res = await apiFetch(`/api/overview?period=${encodeURIComponent(overviewPeriod)}`);
-    if(!res.ok) throw new Error(`Erro ${res.status}`);
-    const { kpis } = await res.json();
-    renderOverviewKpis(kpis || {});
-  }catch(e){
-    console.error('[loadOverviewFromServer] erro:', e);
-    // Silencioso: mantém os últimos números na tela.
-  }
+// ── Funil de atendimentos (GET /api/overview) ──
+// Todo texto que vem da API entra por textContent. Estado sempre em texto (nunca só por cor).
+// Número ausente aparece como "—", nunca como 0; zero de verdade (0 vindo do backend) aparece como 0.
+function ovNum(v){
+  return typeof v === 'number' && isFinite(v) ? v.toLocaleString('pt-BR') : '—';
 }
+function ovPl(n, um, varios){
+  return `${ovNum(n)} ${n === 1 ? um : varios}`;
+}
+function ovRateText(v){
+  if(typeof v !== 'number' || !isFinite(v)) return '—';
+  return (Math.round(v * 1000) / 10).toLocaleString('pt-BR') + '%';
+}
+// Número que pode vir "indisponível" ({ disponivel:false, motivo }): devolve o texto do valor e a nota.
+function ovMetric(v, nullText){
+  if(v && typeof v === 'object' && v.disponivel === false){
+    return { text: 'Indisponível', note: typeof v.motivo === 'string' ? v.motivo : '', word: true };
+  }
+  if(v == null && nullText) return { text: nullText, note: '', word: true };
+  return { text: ovNum(v), note: '', word: false };
+}
+// Taxa: sem atendimento (nula) = "—" com a frase; indisponível = "Indisponível" com o motivo.
+function ovRateMetric(v){
+  if(v && typeof v === 'object' && v.disponivel === false) return ovMetric(v);
+  if(typeof v !== 'number' || !isFinite(v)) return { text: '—', note: 'Sem atendimentos no período', word: false };
+  return { text: ovRateText(v), note: '', word: false };
+}
+// Frase com número em negrito: ovLine('Mensagens: ', 120) → "Mensagens: <b>120</b>"
+function ovLine(cls, label, value, tail){
+  const p = actEl('div', cls);
+  p.appendChild(document.createTextNode(label));
+  p.appendChild(actEl('b', '', value));
+  if(tail) p.appendChild(document.createTextNode(tail));
+  return p;
+}
+function ovCard(label, value, opts = {}){
+  const c = actEl('div', 'ov-card' + (opts.wide ? ' wide' : ''));
+  c.appendChild(actEl('div', 'ov-label', label));
+  c.appendChild(actEl('div', 'ov-val' + (opts.minor ? ' minor' : '') + (opts.word ? ' word' : ''), value));
+  return c;
+}
+function ovRow(label, m){
+  const r = actEl('div', 'ov-row');
+  r.appendChild(actEl('span', 'ov-row-label', label));
+  r.appendChild(actEl('span', 'ov-row-val', m.text));
+  if(m.note) r.appendChild(actEl('span', 'ov-row-note', m.note));
+  return r;
+}
+function ovHelp(title, texts){
+  const list = (texts || []).filter(t => typeof t === 'string' && t.trim());
+  if(!list.length) return null;
+  const d = actEl('details', 'ov-help');
+  d.appendChild(actEl('summary', '', title));
+  list.forEach(t => d.appendChild(actEl('p', '', t)));
+  return d;
+}
+
+function ovClientFunnel(root, f){
+  const ag = f.agendamentos || {};
+  const det = f.agendamentos_equipe_detalhe || {};
+  const ac = f.atendimentos_com_agendamento || {};
+  const tr = f.transferencias || {};
+  const tx = f.taxa_conversao || {};
+  const textos = f.textos || {};
+  const grid = actEl('div', 'ov-grid');
+
+  const a = ovCard('Atendimentos', ovNum(f.atendimentos));
+  a.appendChild(actEl('div', 'ov-sub', ovPl(f.pessoas, 'pessoa atendida', 'pessoas atendidas')));
+  a.appendChild(ovLine('ov-small', 'Mensagens: ', ovNum(f.mensagens)));
+  grid.appendChild(a);
+
+  grid.appendChild(ovCard('Agendamentos fechados pelo agente', ovNum(ag.agente)));
+
+  const e = ovCard('Agendamentos fechados com a participação da equipe, depois de transferência', ovNum(ag.equipe));
+  if(typeof ag.equipe === 'number' && ag.equipe > 0){
+    e.appendChild(actEl('div', 'ov-small',
+      `após transferência: ${ovNum(det.apos_transferencia)} · sem transferência registrada: ${ovNum(det.sem_transferencia)} · sem vínculo com conversa: ${ovNum(det.sem_vinculo)}`));
+  }
+  grid.appendChild(e);
+
+  const t = ovCard('Total de agendamentos (agente + equipe)', ovNum(ag.total));
+  grid.appendChild(t);
+
+  const rates = ovCard('Taxa de conversão', '', { wide: true });
+  rates.removeChild(rates.lastChild);   // o valor fica dentro de cada taxa
+  const wrap = actEl('div', 'ov-rates');
+  [['Do agente', tx.agente, ac.agente], ['Total (agente + equipe)', tx.total, ac.total]].forEach(([nome, taxa, com]) => {
+    const m = ovRateMetric(taxa);
+    const box = actEl('div', 'ov-rate');
+    box.appendChild(actEl('div', 'ov-sub', nome));
+    box.appendChild(actEl('div', 'ov-val', m.text));
+    if(m.note) box.appendChild(actEl('div', 'ov-small', m.note));
+    else box.appendChild(actEl('div', 'ov-small', `${ovNum(com)} de ${ovPl(f.atendimentos, 'atendimento', 'atendimentos')} com agendamento`));
+    wrap.appendChild(box);
+  });
+  rates.appendChild(wrap);
+  if(textos.taxa) rates.appendChild(actEl('div', 'ov-small', textos.taxa));
+  grid.appendChild(rates);
+
+  const x = ovCard('Transferências para a equipe', ovNum(tr.total));
+  x.appendChild(actEl('div', 'ov-sub', `atendidas: ${ovNum(tr.atendidas)} · sem atendimento: ${ovNum(tr.sem_atendimento)}`));
+  grid.appendChild(x);
+
+  grid.appendChild(ovCard('Pedidos de retorno de ligação', ovNum(f.retornos_ligacao)));
+  root.appendChild(grid);
+
+  const sv = f.agendamentos_agente_sem_vinculo;
+  if(typeof sv === 'number' && sv > 0){
+    root.appendChild(actEl('div', 'ov-note', sv === 1
+      ? '1 agendamento do agente sem vínculo com uma conversa; não entra na taxa.'
+      : `${ovNum(sv)} agendamentos do agente sem vínculo com uma conversa; não entram na taxa.`));
+  }
+  const help = ovHelp('Como ler estes números', [textos.atendimento, textos.pessoas, textos.equipe, textos.retornos]);
+  if(help) root.appendChild(help);
+}
+
+function ovSalesFunnel(root, f){
+  const comp = f.completo || {};
+  const tes = f.teste;
+  const tr = f.transferencias || {};
+  const rl = f.retornos_ligacao || {};
+  const textos = f.textos || {};
+
+  const top = actEl('div', 'ov-grid');
+  top.appendChild(ovCard('Atendimentos', ovNum(f.atendimentos)));
+  top.appendChild(ovCard('Pessoas', ovNum(f.pessoas)));
+  top.appendChild(ovCard('Mensagens', ovNum(f.mensagens), { minor: true }));
+  root.appendChild(top);
+
+  // 1. Caminho completo
+  const c = actEl('div', 'ov-card wide');
+  c.appendChild(actEl('div', 'ov-sec-title', 'Caminho completo'));
+  c.appendChild(actEl('div', 'ov-small', 'O cliente faz a demonstração, depois a virada e chega ao link de pagamento.'));
+  const rows = actEl('div', 'ov-rows');
+  rows.appendChild(ovRow('Atendimentos', ovMetric(comp.atendimentos)));
+  rows.appendChild(ovRow('Pessoas', ovMetric(comp.pessoas)));
+  rows.appendChild(ovRow('Transferidos', ovMetric(comp.transferidos)));
+  rows.appendChild(ovRow('Pedidos de retorno de ligação', ovMetric(comp.retornos_ligacao)));
+  rows.appendChild(ovRow('Fizeram a demonstração', ovMetric(comp.demonstracao)));
+  rows.appendChild(ovRow('Chegaram à virada', ovMetric(comp.virada, 'Não medido')));
+  rows.appendChild(ovRow('Link de pagamento gerado (fechamento)', ovMetric(comp.link_pagamento)));
+  const tm = ovRateMetric(comp.taxa_conversao);
+  rows.appendChild(ovRow('Taxa de conversão', tm));
+  c.appendChild(rows);
+  if(textos.taxa) c.appendChild(actEl('div', 'ov-small', textos.taxa));
+  root.appendChild(c);
+
+  // 2. Pedido de teste
+  const t = actEl('div', 'ov-card wide');
+  t.style.marginTop = '16px';
+  t.appendChild(actEl('div', 'ov-sec-title', 'Pedido de teste'));
+  if(!tes || tes.disponivel === false){
+    t.appendChild(actEl('div', 'ov-sub', 'Indisponível'));
+    const motivo = tes && typeof tes.motivo === 'string' ? tes.motivo : 'Não há dados do pedido de teste neste período.';
+    t.appendChild(actEl('div', 'ov-small', motivo));
+  }else{
+    const r2 = actEl('div', 'ov-rows');
+    r2.appendChild(ovRow('Atendimentos', ovMetric(tes.atendimentos)));
+    r2.appendChild(ovRow('Pessoas', ovMetric(tes.pessoas)));
+    r2.appendChild(ovRow('Transferidos', ovMetric(tes.transferidos)));
+    r2.appendChild(ovRow('Pedidos de retorno de ligação', ovMetric(tes.retornos_ligacao)));
+    r2.appendChild(ovRow('Cadastros concluídos', ovMetric(tes.cadastros_concluidos)));
+    r2.appendChild(ovRow('Taxa de conversão do teste', ovRateMetric(tes.taxa_conversao)));
+    t.appendChild(r2);
+  }
+  root.appendChild(t);
+
+  // 3. Transferências e pedidos de ligação (totais gerais, separados)
+  const g = actEl('div', 'ov-card wide');
+  g.style.marginTop = '16px';
+  g.appendChild(actEl('div', 'ov-sec-title', 'Transferências e pedidos de retorno de ligação'));
+  g.appendChild(actEl('div', 'ov-small', 'Total geral. Os dois são contados separados e nunca somados.'));
+  const r3 = actEl('div', 'ov-rows');
+  r3.appendChild(ovRow('Transferências para a equipe', ovMetric(tr.total)));
+  r3.appendChild(ovRow('Pedidos de retorno de ligação', ovMetric(rl.total)));
+  g.appendChild(r3);
+  const partes = [];
+  if(typeof tr.sem_conversa_identificada === 'number' && tr.sem_conversa_identificada > 0){
+    partes.push(ovPl(tr.sem_conversa_identificada, 'transferência', 'transferências'));
+  }
+  if(typeof rl.sem_conversa_identificada === 'number' && rl.sem_conversa_identificada > 0){
+    partes.push(ovPl(rl.sem_conversa_identificada, 'pedido de retorno de ligação', 'pedidos de retorno de ligação'));
+  }
+  if(partes.length) g.appendChild(actEl('div', 'ov-small', `Sem conversa identificada: ${partes.join(' e ')}.`));
+  root.appendChild(g);
+
+  const help = ovHelp('Como ler estes números', [textos.atendimento, textos.entrada, textos.completo, textos.teste, textos.ligacao]);
+  if(help){ help.style.marginTop = '16px'; root.appendChild(help); }
+}
+
+// Qual bloco a resposta traz: 'vendas' (funil_vendas), 'cliente' (funil) ou 'nenhum'. Vale o que o backend devolveu.
+function ovFunnelKind(d){
+  if(d && d.funil_vendas && typeof d.funil_vendas === 'object') return 'vendas';
+  if(d && d.funil && typeof d.funil === 'object') return 'cliente';
+  return 'nenhum';
+}
+
+function overviewTimeText(ms){
+  return new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function overviewRender(){
+  const st = overviewState;
+  const err = document.getElementById('ov-error');
+  const errText = document.getElementById('ov-error-text');
+  const statusEl = document.getElementById('ov-status');
+  const body = document.getElementById('ov-body');
+  const legacy = document.getElementById('ov-legacy');
+  if(!body || !legacy || !err || !statusEl) return;
+
+  // Erro: texto + botão. Nunca vira zero: os números ficam escondidos.
+  err.hidden = st.status !== 'error';
+  if(st.status === 'error' && errText) errText.textContent = st.message;
+
+  // Linha de situação (sempre em texto).
+  let line = '';
+  if(st.status === 'loading') line = 'Carregando os números…';
+  else if(st.status === 'ready' && st.data){
+    const d = st.data;
+    const alc = typeof d.alcance_texto === 'string' && d.alcance_texto ? `Alcance: ${d.alcance_texto}. ` : '';
+    line = st.note ? `${alc}${st.note}` : `${alc}Atualizado às ${overviewTimeText(st.at)}.`;
+  }
+  statusEl.textContent = line;
+
+  // Corpo: só redesenha se mudou (a renovação automática não pode piscar a tela).
+  const d = st.status === 'ready' ? st.data : null;
+  const sig = JSON.stringify([st.status, d]);
+  if(sig === overviewBodySig) return;
+  overviewBodySig = sig;
+  body.textContent = '';
+  if(!d){ legacy.hidden = true; return; }
+
+  const kind = ovFunnelKind(d);
+  const block = kind === 'vendas' ? d.funil_vendas : kind === 'cliente' ? d.funil : null;
+  if(block && block.disponivel === false){
+    // Funil indisponível: o motivo em texto e os 4 números de sempre.
+    const motivo = typeof block.motivo === 'string' && block.motivo ? block.motivo : 'O funil de atendimentos não está disponível agora.';
+    body.appendChild(actEl('div', 'ov-note', `Aviso: ${motivo}`));
+    renderOverviewKpis(d.kpis || {});
+    legacy.hidden = false;
+    return;
+  }
+  if(block){
+    legacy.hidden = true;
+    if(kind === 'vendas') ovSalesFunnel(body, block); else ovClientFunnel(body, block);
+    return;
+  }
+  // Sem funil (resposta antiga ou outro alcance): só os 4 números de sempre.
+  renderOverviewKpis(d.kpis || {});
+  legacy.hidden = false;
+}
+
+function overviewErrorMessage(status, body){
+  const base = 'Não foi possível carregar a Visão geral.';
+  if(status === 403 && body && typeof body.error === 'string' && body.error) return `${base} ${body.error}`;
+  if(status > 0 && status < 400) return `${base} A resposta veio incompleta. Tente de novo.`;
+  if(status === 503) return `${base} O serviço está indisponível agora. Tente de novo em instantes.`;
+  if(status >= 500) return `${base} Houve um erro no servidor. Tente de novo em instantes.`;
+  if(status > 0) return `${base} Tente de novo (erro ${status}).`;
+  return `${base} Verifique a internet e tente de novo.`;
+}
+
+// `auto` = pedido da renovação automática (não troca a tela por "Carregando" nem some com um erro que já está lá).
+async function loadOverviewFromServer(auto){
+  if(currentUser?.role !== 'admin') return;
+  const seq = ++overviewSeq;
+  const period = overviewPeriod;
+  const same = overviewState.period === period;
+  const refresh = overviewState.status === 'ready' && same;           // há números deste período na tela: renova sem apagar
+  const keepError = auto === true && overviewState.status === 'error' && same;
+  if(!refresh && !keepError){
+    overviewState = { status: 'loading', period, data: null, at: 0, note: '', message: '' };
+    overviewRender();
+  }
+  let status = 0;
+  try{
+    const res = await apiFetch(`/api/overview?period=${encodeURIComponent(period)}`, { quiet: refresh || keepError });
+    status = res.status;
+    let body = null;
+    try{ body = await res.json(); }catch(e){ body = null; }
+    if(seq !== overviewSeq) return;   // chegou fora de ordem (outro período, outro pedido ou outro login)
+    if(!res.ok) throw Object.assign(new Error(`Erro ${res.status}`), { body });
+    if(!body || typeof body !== 'object' || !body.kpis || typeof body.kpis !== 'object') throw new Error('Resposta sem os números');
+    overviewFetchedAt = Date.now();
+    overviewState = { status: 'ready', period, data: body, at: overviewFetchedAt, note: '', message: '' };
+  }catch(e){
+    if(seq !== overviewSeq) return;
+    console.error('[loadOverviewFromServer] erro:', e);
+    overviewFetchedAt = Date.now();
+    if(refresh){
+      // Os números na tela são os do último carregamento certo; avisa em texto que a renovação falhou.
+      overviewState = { ...overviewState, note: `Não foi possível atualizar agora; estes números são das ${overviewTimeText(overviewState.at)}.` };
+    }else{
+      overviewState = { status: 'error', period, data: null, at: 0, note: '', message: overviewErrorMessage(status, e && e.body) };
+    }
+  }
+  overviewRender();
+}
+
+// Renovação sem piscar: a cada 3 min com a Visão geral aberta e a aba do navegador visível, e ao voltar para a aba.
+function overviewAutoRefresh(minAgeMs){
+  const v = document.getElementById('view-visao');
+  if(!authToken || document.hidden || !v || !v.classList.contains('active') || currentUser?.role !== 'admin') return;
+  if(overviewState.status === 'loading' || overviewState.status === 'idle') return;
+  if(Date.now() - overviewFetchedAt < minAgeMs) return;
+  loadOverviewFromServer(true);
+}
+setInterval(() => overviewAutoRefresh(OVERVIEW_REFRESH_MS - 5000), 60000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) overviewAutoRefresh(OVERVIEW_BACK_MS); });
 
 // ── REQUISITOS DE ATIVAÇÃO (somente leitura) ──
 // GET /api/activation (o próprio cliente) e GET /api/admin/clients/:id/activation (plataforma).
