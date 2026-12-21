@@ -875,7 +875,7 @@ label.field-label{display:block}
         <div class="card" id="kb-summary-card" data-view="conhecimento">
           <div class="card-head"><span class="card-title">🧠 Base de conhecimento ativa</span><button class="btn btn-ghost btn-sm" onclick="setTab('conhecimento')">Gerenciar →</button></div>
           <div style="padding:16px 22px" id="kb-summary">
-            <div style="color:var(--muted);font-size:13px">Nenhum documento carregado ainda.<br>Vá em <strong>Base de conhecimento</strong> para adicionar.</div>
+            <div style="color:var(--muted);font-size:13px">Carregando a base de conhecimento…</div>
           </div>
         </div>
         <div class="card">
@@ -2941,6 +2941,8 @@ function resetTenantState(){
   profissionais = [];
   agendaReset();
   kbTemplateReset();
+  kbReset();
+  cfgStatusReset();
   bnReset();
   profContractedLimit = null;
   profActiveCount = null;
@@ -3010,6 +3012,7 @@ function showApp(){
   applyCurrentUserToUI();
   checkPlatformAdmin();
   initTestChat();
+  renderStatusList();
   // /api/knowledge e /api/settings são só do administrador (o servidor responde 403 somente_admin aos demais).
   if(currentUser?.role === 'admin') loadKnowledgeFromServer();
   if(currentUser?.role === 'admin') loadSettingsFromServer();
@@ -3305,6 +3308,8 @@ const NAV_COLLAPSED_MQ = window.matchMedia('(max-width:900px)'); // mesmo breakp
 // ── KNOWLEDGE BASE ── (agora persistida no Supabase via backend)
 let knowledgeText = ''; // combined text of all active docs — preenchido a partir da API
 let kbDocs = []; // espelho local do que está no banco: [{id, name, ext, content, word_count, active}]
+let kbState = 'loading'; // loading | ready | error: só em 'ready' os números de documentos e palavras são reais
+let kbSeq = 0;           // descarta resposta atrasada (inclusive de outro login)
 
 const ICONS = {txt:'📄', pdf:'📕', xlsx:'📊', csv:'📊'};
 
@@ -3355,15 +3360,22 @@ function updateWordCounter(){
 
 // ── Carrega a base de conhecimento do backend (fonte da verdade) ──
 async function loadKnowledgeFromServer(){
+  const seq = ++kbSeq;
   try{
     const res = await apiFetch('/api/knowledge');
     if(!res.ok) throw new Error(`Erro ${res.status}`);
     const data = await res.json();
+    if(seq !== kbSeq) return;
     kbDocs = data.documents.map(d=>({...d, size:new Blob([d.content]).size}));
+    kbState = 'ready';
     rebuildKnowledge();
     renderDocList();
   }catch(e){
+    if(seq !== kbSeq) return;
     console.error('[loadKnowledgeFromServer] erro:', e);
+    kbState = 'error';
+    updateKbSummary();
+    renderStatusList();
     const list = document.getElementById('doc-list');
     if(list) list.innerHTML = `<div style="color:var(--red);font-size:13px;text-align:center;padding:20px">
       ⚠ Não foi possível conectar ao servidor em ${BACKEND_URL}.<br>Verifique se ele está rodando e se o Supabase está configurado.
@@ -3422,6 +3434,20 @@ function rebuildKnowledge(){
     .join('\n\n');
   updateKbSummary();
   updateWordCounter();
+  renderStatusList();
+}
+
+// Logout / troca de tenant: nada da base do login anterior fica na tela.
+function kbReset(){
+  kbSeq++;
+  kbDocs = [];
+  kbState = 'loading';
+  rebuildKnowledge();
+  renderDocList();
+  const preview = document.getElementById('kb-preview');
+  if(preview) preview.textContent = 'Selecione um documento na lista ao lado para ver o conteúdo que o agente está lendo.';
+  const label = document.getElementById('preview-label');
+  if(label) label.textContent = 'Clique em um documento para visualizar';
 }
 
 function renderDocList(){
@@ -3440,16 +3466,16 @@ function renderDocList(){
     const sizeStr = d.size > 1024*1024 ? (d.size/1024/1024).toFixed(1)+'MB' : Math.round(d.size/1024||1)+'KB';
     return `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s"
       onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background=''"
-      onclick="previewDoc('${d.id}')">
+      onclick="previewDoc(${convJsArg(d.id)})">
       <div style="font-size:22px;flex-shrink:0">${ICONS[d.ext]||'📄'}</div>
       <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.name}</div>
-        <div style="font-size:11px;color:var(--muted);margin-top:2px">${sizeStr} · ${d.ext.toUpperCase()} · ${d.word_count} palavras</div>
+        <div style="font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${apuEsc(d.name)}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px">${sizeStr} · ${apuEsc(String(d.ext||'').toUpperCase())} · ${apuEsc(d.word_count)} palavras</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px">
         <div class="toggle ${d.active?'on':''}" title="${d.active?'Ativo — clique para desativar':'Inativo — clique para ativar'}"
-          onclick="event.stopPropagation();toggleDoc('${d.id}',this)"></div>
-        <button onclick="event.stopPropagation();removeDoc('${d.id}')"
+          onclick="event.stopPropagation();toggleDoc(${convJsArg(d.id)},this)"></div>
+        <button onclick="event.stopPropagation();removeDoc(${convJsArg(d.id)})"
           style="background:none;border:none;cursor:pointer;color:var(--light);font-size:18px;padding:2px 6px;border-radius:4px;transition:color .15s"
           onmouseover="this.style.color='var(--red)';this.style.background='var(--red-l)'"
           onmouseout="this.style.color='var(--light)';this.style.background='none'">×</button>
@@ -3524,26 +3550,36 @@ async function removeDocWork(id){
   }
 }
 
+// "2 documentos ativos · 350 palavras", sempre a partir do que veio do servidor.
+function kbTotalsText(){
+  const n = kbDocs.filter(d=>d.active).length;
+  const w = getTotalWords();
+  return `${n.toLocaleString('pt-BR')} documento${n!==1?'s':''} ativo${n!==1?'s':''} · ${w.toLocaleString('pt-BR')} palavra${w!==1?'s':''}`;
+}
+
 function updateKbSummary(){
   const s = document.getElementById('kb-summary');
   if(!s) return;
+  if(kbState !== 'ready'){
+    s.innerHTML = `<div style="color:var(--muted);font-size:13px">${kbState === 'error' ? '⚠ Não foi possível carregar a base de conhecimento.' : 'Carregando a base de conhecimento…'}</div>`;
+    return;
+  }
   if(kbDocs.length === 0){
     s.innerHTML='<div style="color:var(--muted);font-size:13px">Nenhum documento carregado ainda.<br>Vá em <strong>Base de conhecimento</strong> para adicionar.</div>';
     return;
   }
-  const active = kbDocs.filter(d=>d.active);
   s.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:8px">
       ${kbDocs.map(d=>`
         <div style="display:flex;align-items:center;gap:10px">
           <span style="font-size:18px">${ICONS[d.ext]||'📄'}</span>
           <div style="flex:1;min-width:0">
-            <div style="font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.name}</div>
+            <div style="font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${apuEsc(d.name)}</div>
           </div>
           <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:${d.active?'var(--green-l)':'var(--bg)'};color:${d.active?'var(--green)':'var(--muted)'};flex-shrink:0">${d.active?'Ativo':'Inativo'}</span>
         </div>`).join('')}
     </div>
-    <div style="margin-top:12px;font-size:12px;color:var(--muted)">${active.length} documento${active.length!==1?'s':''} ativo${active.length!==1?'s':''} · Agente usando conhecimento combinado</div>`;
+    <div style="margin-top:12px;font-size:12px;color:var(--muted)">${apuEsc(kbTotalsText())}</div>`;
 }
 
 function syncKbToTest(){
@@ -3690,18 +3726,16 @@ function setOverviewPeriod(p){
 }
 
 function fmtConversao(taxa){
-  return taxa == null ? '—' : Math.round(taxa * 100) + '%';
+  return typeof taxa === 'number' && isFinite(taxa) ? Math.round(taxa * 100) + '%' : '—';
 }
 
 function renderOverviewKpis(k){
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = v; };
-  set('kpi-mensagens', k.mensagens ?? '—');
-  set('kpi-agendamentos', k.agendamentos ?? '—');
+  set('kpi-mensagens', ovNum(k.mensagens));
+  set('kpi-agendamentos', ovNum(k.agendamentos));
   set('kpi-conversao', fmtConversao(k.taxa_conversao));
-  set('kpi-transferencias', k.transferencias ?? '—');
-  const at = k.transferencias_atendidas ?? 0;
-  const sa = k.transferencias_sem_atendimento ?? 0;
-  set('kpi-transferencias-sub', `atendidas: ${at} · não atendidas: ${sa}`);
+  set('kpi-transferencias', ovNum(k.transferencias));
+  set('kpi-transferencias-sub', `atendidas: ${ovNum(k.transferencias_atendidas)} · não atendidas: ${ovNum(k.transferencias_sem_atendimento)}`);
 }
 
 function clearOverviewKpis(){
@@ -3752,7 +3786,8 @@ function ovMetric(v, nullText){
 // Taxa: sem atendimento (nula) = "—" com a frase; indisponível = "Indisponível" com o motivo.
 function ovRateMetric(v){
   if(v && typeof v === 'object' && v.disponivel === false) return ovMetric(v);
-  if(typeof v !== 'number' || !isFinite(v)) return { text: '—', note: 'Sem atendimentos no período', word: false };
+  if(v === null) return { text: '—', note: 'Sem atendimentos no período', word: false };
+  if(typeof v !== 'number' || !isFinite(v)) return { text: '—', note: 'Número não disponível', word: false };
   return { text: ovRateText(v), note: '', word: false };
 }
 // Frase com número em negrito: ovLine('Mensagens: ', 120) → "Mensagens: <b>120</b>"
@@ -4620,20 +4655,46 @@ async function loadPlatformOverviewFromServer(){
 }
 
 // ── STATUS LIST ──
-const statusItems = [
-  {icon:'🟢', label:'Agente respondendo', val:'Ativo'},
-  {icon:'📄', label:'Base de conhecimento', val:'—', id:'kb-status'},
-  {icon:'📅', label:'Agendamento automático', val:'Ativado'},
-  {icon:'🔔', label:'Lembrete de consulta', val:'Ativado'},
-  {icon:'⚠️', label:'Triagem por urgência', val:'Ativado'},
-];
-const sl = document.getElementById('status-list');
-statusItems.forEach(s=>{
-  const row = document.createElement('div');
-  row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px';
-  row.innerHTML=`<span style="min-width:0">${s.icon} ${s.label}</span><span style="font-weight:600;color:var(--muted);white-space:nowrap;flex-shrink:0" ${s.id?`id="${s.id}"`:''}>${s.val}</span>`;
-  sl.appendChild(row);
-});
+// Cada linha vem de dado real; "—" enquanto não há dado. Estado sempre em texto.
+// Base de conhecimento e lembrete só existem para o administrador (o servidor responde 403 aos demais).
+let waAgent = { st: 'unknown', reason: '' };   // última resposta de GET /api/whatsapp-attending
+let cfgLoaded = false;                         // true quando loadedFeatures veio do servidor
+
+function statusAgentText(){
+  if(waAgent.st === 'on') return 'Sim, atendendo';
+  if(waAgent.st === 'ended') return 'Não: atendimento encerrado';
+  if(waAgent.st === 'waiting') return 'Não: aguardando autorização';
+  if(waAgent.st === 'off'){
+    if(waAgent.reason === 'modo_transferencia') return 'Não: modo transferência';
+    return waAgent.reason === 'sem_numero' ? 'Não: nenhum número conectado' : 'Não: WhatsApp fora do ar';
+  }
+  if(waAgent.st === 'error') return 'Não foi possível verificar';
+  return 'Verificando…';
+}
+
+function renderStatusList(){
+  const sl = document.getElementById('status-list');
+  if(!sl) return;
+  const rows = [['🤖', 'Agente respondendo', statusAgentText()]];
+  if(currentUser?.role === 'admin'){
+    rows.push(['📄', 'Base de conhecimento', kbState === 'ready' ? kbTotalsText() : '—']);
+    rows.push(['🔔', 'Lembrete de consulta', cfgLoaded ? (loadedFeatures.lembrete_1h !== false ? 'Ativado' : 'Desativado') : '—']);
+  }
+  sl.textContent = '';
+  rows.forEach(([icon, label, val]) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:13px';
+    const l = document.createElement('span');
+    l.style.minWidth = '0';
+    l.textContent = `${icon} ${label}`;
+    const v = document.createElement('span');
+    v.style.cssText = 'font-weight:600;color:var(--ink);text-align:right;margin-left:auto';
+    v.textContent = val;
+    row.append(l, v);
+    sl.appendChild(row);
+  });
+}
+renderStatusList();
 
 // ── CONVERSAS ──
 // Lista viva de conversas, puxada de GET /api/conversations?period=hoje|7d|mes.
@@ -4910,13 +4971,11 @@ function clearConversations(){
 
 // ── FEATURES ──
 const feats=[
-  {key:'agendamento_automatico', l:'Agendamento automático',s:'IA agenda sem intervenção',on:true},
   {key:'lembrete_1h', l:'Lembrete de consulta',s:'Mensagem automática ao cliente',on:true},
-  {key:'triagem_urgencia', l:'Triagem por urgência',s:'Detecta pedidos urgentes e notifica',on:true},
-  {key:'pesquisa_satisfacao', l:'Pesquisa de satisfação',s:'Mensagem automática pós-atendimento',on:false},
 ];
-// "Transferência automática" não tem mais efeito nem aparece na tela, mas o objeto features
-// segue completo no envio: o valor carregado do servidor é preservado como veio.
+// Só aparece interruptor que o backend lê. "Transferência automática", "Agendamento automático", "Triagem por
+// urgência" e "Pesquisa de satisfação" não têm efeito nem aparecem na tela, mas o objeto features segue
+// completo no envio: o valor carregado do servidor é preservado como veio.
 let loadedFeatures = {};
 const fl=document.getElementById('feat-list');
 feats.forEach(f=>{
@@ -4933,11 +4992,19 @@ document.querySelectorAll('[data-feature-key]').forEach(featSyncState);
 // welcome_message não aparece mais na tela (o backend não envia boas-vindas); o valor
 // carregado é só reenviado no PUT para preservar a coluna. Sem valor carregado, não vai no payload.
 let loadedWelcome = null;
+let cfgSeq = 0;   // descarta resposta atrasada (inclusive de outro login)
+function cfgStatusReset(){
+  cfgSeq++;
+  cfgLoaded = false;
+  loadedFeatures = {};
+}
 async function loadSettingsFromServer(){
+  const seq = ++cfgSeq;
   try{
     const res = await apiFetch('/api/settings');
     if(!res.ok) throw new Error(`Erro ${res.status}`);
     const { settings } = await res.json();
+    if(seq !== cfgSeq) return;
     document.getElementById('cfg-agent-name').value = settings.agent_name;
     document.getElementById('cfg-tone').value = settings.tone;
     loadedWelcome = (typeof settings.welcome_message === 'string') ? settings.welcome_message : null;
@@ -4945,15 +5012,20 @@ async function loadSettingsFromServer(){
     loadedFeatures = (settings.features && typeof settings.features === 'object') ? { ...settings.features } : {};
     document.querySelectorAll('[data-feature-key]').forEach(el=>{
       const key = el.getAttribute('data-feature-key');
-      const on = !!settings.features?.[key];
+      const on = settings.features?.[key] !== false;   // ausente = ligado, como o backend lê o lembrete
       el.classList.toggle('on', on);
       featSyncState(el);
     });
+    cfgLoaded = true;
+    renderStatusList();
     handoffCfgApply(settings);
     const nameDisplay = document.getElementById('agent-name-display');
     if(nameDisplay) nameDisplay.textContent = settings.agent_name;
   }catch(e){
     console.error('[loadSettingsFromServer] erro:', e);
+    if(seq !== cfgSeq) return;
+    cfgLoaded = false;
+    renderStatusList();
     // Silencioso: os valores padrão do HTML continuam visíveis se o backend estiver fora do ar.
   }
 }
@@ -4982,6 +5054,9 @@ async function saveSettingsWork(){
     });
     if(!res.ok) throw new Error(`Erro ${res.status}`);
     showToast('✓ Configurações salvas com sucesso!');
+    loadedFeatures = features;
+    cfgLoaded = true;
+    renderStatusList();
     const nameDisplay = document.getElementById('agent-name-display');
     if(nameDisplay) nameDisplay.textContent = payload.agent_name;
   }catch(e){
@@ -5383,14 +5458,14 @@ function renderProfList(){
   }
 
   list.innerHTML = profissionais.map(p=>`
-    <div class="prof-row" onclick="selectProf('${p.id}')" style="display:flex;align-items:center;gap:14px;padding:14px 22px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .12s"
+    <div class="prof-row" onclick="selectProf(${convJsArg(p.id)})" style="display:flex;align-items:center;gap:14px;padding:14px 22px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .12s"
       onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background=''">
       <div style="width:40px;height:40px;border-radius:50%;background:${p.role==='admin'?'var(--accent)':'#10B981'};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex-shrink:0">
-        ${p.name.split(' ').slice(0,2).map(n=>n[0]).join('')}
+        ${apuEsc(p.name.split(' ').slice(0,2).map(n=>n[0]).join(''))}
       </div>
       <div class="prof-row-main" style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;color:var(--ink)">${p.name}${p.role==='admin'?' 👑':''}</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:2px">${p.role==='colaborador' ? 'Colaborador' : `${p.especialidade||'—'} · ${agendaDiasDe(p).map(d=>diasLabels[d]).join(', ')}`}${isAdmin ? priceListTag(p) : ''}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--ink)">${apuEsc(p.name)}${p.role==='admin'?' 👑':''}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">${p.role==='colaborador' ? 'Colaborador' : `${apuEsc(p.especialidade||'—')} · ${agendaDiasDe(p).map(d=>diasLabels[d]).join(', ')}`}${isAdmin ? priceListTag(p) : ''}</div>
       </div>
       <div class="prof-row-badges" style="display:flex;align-items:center;justify-content:flex-end;gap:6px 8px">
         ${p.role==='colaborador' ? `<span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--muted);border:1px solid var(--border)">🤝 Colaborador</span>` : ''}
@@ -5451,8 +5526,8 @@ function selectProf(id){
       reduceFranchiseBlock = `<div style="padding-top:10px;margin-top:6px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);line-height:1.5">Já há um pedido de mudança do limite de profissionais contratados em análise — você será avisado quando for decidido.</div>`;
     }else if(profContractedLimit != null && profContractedLimit > 1){
       reduceFranchiseBlock = `<div class="prof-act" style="padding-top:10px;margin-top:6px;border-top:1px solid var(--border)">
-        <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="requestFranchiseDecrease('${id}')">Desativar e reduzir o limite</button>
-        <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5">Abre um pedido de redução (${profContractedLimit} → ${profContractedLimit - 1}). Precisa de aprovação da plataforma; enquanto isso, ${p.name} para de receber novos agendamentos.</div>
+        <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="requestFranchiseDecrease(${convJsArg(id)})">Desativar e reduzir o limite</button>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5">Abre um pedido de redução (${profContractedLimit} → ${profContractedLimit - 1}). Precisa de aprovação da plataforma; enquanto isso, ${apuEsc(p.name)} para de receber novos agendamentos.</div>
       </div>`;
     }
   }
@@ -5469,20 +5544,20 @@ function selectProf(id){
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Especialidade</div>
         ${canEditThis
-          ? `<input id="prof-esp-${id}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${p.especialidade||''}">`
-          : `<div style="font-size:13px;color:var(--ink);font-weight:500">${p.especialidade||'—'}</div>`
+          ? `<input id="prof-esp-${apuEsc(id)}" style="border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;width:100%;outline:none" value="${apuEsc(p.especialidade||'')}">`
+          : `<div style="font-size:13px;color:var(--ink);font-weight:500">${apuEsc(p.especialidade||'—')}</div>`
         }
       </div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Agenda semanal</div>
         <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Informe os horários de atendimento em cada dia. Dia sem horário = não atende. Depois de ajustar, clique em ${isAdmin ? 'Salvar alterações' : 'Salvar minha agenda'}.</div>
-        <div id="ag-wrap-${id}">${agendaHtml(id, canEditThis)}</div>
+        <div id="ag-wrap-${apuEsc(id)}">${agendaHtml(id, canEditThis)}</div>
       </div>
-      <div id="sc-wrap-${id}">${scInnerHtml(id)}</div>
+      <div id="sc-wrap-${apuEsc(id)}">${scInnerHtml(id)}</div>
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Duração de cada agendamento</div>
         <div style="display:flex;gap:8px;align-items:center">
-          <input type="number" min="10" max="240" step="5" id="prof-duracao-${id}" value="${p.appointment_duration_minutes||60}" oninput="agendaAtualizaTodos('${id}')" style="width:90px;border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;outline:none" ${!canEditThis?'disabled':''}>
+          <input type="number" min="10" max="240" step="5" id="prof-duracao-${apuEsc(id)}" value="${apuEsc(p.appointment_duration_minutes||60)}" oninput="agendaAtualizaTodos(${convJsArg(id)})" style="width:90px;border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-family:inherit;outline:none" ${!canEditThis?'disabled':''}>
           <span style="font-size:12px;color:var(--muted)">minutos por agendamento</span>
         </div>
       </div>
@@ -5491,7 +5566,7 @@ function selectProf(id){
       ${inviteDetailBlock(p)}
       <div>
         <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Permissão de acesso ao painel</div>
-        <select id="perm-${id}" onchange="updatePerm('${id}',this.value)" style="border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;font-family:inherit;width:100%;outline:none;color:var(--ink)" ${p.role==='admin'?'disabled':''}>
+        <select id="perm-${apuEsc(id)}" onchange="updatePerm(${convJsArg(id)},this.value)" style="border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;font-family:inherit;width:100%;outline:none;color:var(--ink)" ${p.role==='admin'?'disabled':''}>
           <option value="proprias" ${p.permissao==='proprias'?'selected':''}>Vê só as próprias conversas</option>
           <option value="todas_ver" ${p.permissao==='todas_ver'?'selected':''}>Vê todas; assume só as suas transferências</option>
           <option value="todas_assumir" ${p.permissao==='todas_assumir'?'selected':''}>Vê todas; assume qualquer transferência</option>
@@ -5499,13 +5574,13 @@ function selectProf(id){
         ${p.role==='admin'?'<div style="font-size:11px;color:var(--muted);margin-top:6px">Administrador sempre vê e assume qualquer transferência</div>':''}
       </div>
       <div class="prof-act" style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px">
-        <button class="btn btn-accent btn-sm" onclick="saveProf('${id}',this)">Salvar alterações</button>
-        <button class="btn btn-ghost btn-sm" onclick="toggleAtivo('${id}',this)">${p.active?'Desativar':'Ativar'}</button>
-        ${p.role!=='admin'?`<button class="btn btn-ghost btn-sm" onclick="removeProf('${id}',this)" style="color:var(--red)">Remover</button>`:''}
+        <button class="btn btn-accent btn-sm" onclick="saveProf(${convJsArg(id)},this)">Salvar alterações</button>
+        <button class="btn btn-ghost btn-sm" onclick="toggleAtivo(${convJsArg(id)},this)">${p.active?'Desativar':'Ativar'}</button>
+        ${p.role!=='admin'?`<button class="btn btn-ghost btn-sm" onclick="removeProf(${convJsArg(id)},this)" style="color:var(--red)">Remover</button>`:''}
       </div>
       ${reduceFranchiseBlock}` : canEditThis ? `
       <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px">
-        <button class="btn btn-accent btn-sm" onclick="saveProf('${id}',this)">Salvar minha agenda</button>
+        <button class="btn btn-accent btn-sm" onclick="saveProf(${convJsArg(id)},this)">Salvar minha agenda</button>
       </div>` : `
       <div style="background:var(--bg);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--muted);line-height:1.5">
         🔒 Permissão: <strong style="color:var(--ink)">${permLabels[p.permissao]}</strong><br>
@@ -5603,7 +5678,7 @@ function agendaHtml(id, edit){
   }
   if(ui.aviso){
     const txt = ui.aviso.message || `${ui.aviso.count} agendamento(s) futuro(s) ficam fora da nova agenda. Revise esses agendamentos.`;
-    h += `<div class="ag-banner warn" id="ag-aviso-${id}" role="status"><strong>Agenda salva. Atenção:</strong> ${agEsc(txt)}<br><button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaFechaAviso('${id}')">Entendi</button></div>`;
+    h += `<div class="ag-banner warn" id="ag-aviso-${apuEsc(id)}" role="status"><strong>Agenda salva. Atenção:</strong> ${agEsc(txt)}<br><button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaFechaAviso(${convJsArg(id)})">Entendi</button></div>`;
   }
   if(ui.msg) h += `<div class="ag-banner info" role="status">${agEsc(ui.msg)}</div>`;
   h += `<div style="display:flex;flex-direction:column;gap:8px">${diasOrdem.map(d => agendaDiaHtml(id, d, dias[d], edit)).join('')}</div>`;
@@ -5618,18 +5693,18 @@ function agendaDiaHtml(id, d, rows, edit){
   const linhas = rows.map((r, i) => {
     const msgs = er.idx[i] || [];
     const bad = msgs.length ? ' ag-bad' : '';
-    const attrs = msgs.length ? ` aria-invalid="true" aria-describedby="ag-err-${id}-${d}-${i}"` : '';
+    const attrs = msgs.length ? ` aria-invalid="true" aria-describedby="ag-err-${apuEsc(id)}-${d}-${i}"` : '';
     const dis = edit ? '' : ' disabled';
     return `<div class="ag-row">
       <div class="ag-times">
-        <input type="time" class="field ag-time${bad}" aria-label="${nome}, intervalo ${i + 1}, início" value="${agEsc(r.inicio)}"${attrs}${dis} onchange="agendaSetHora('${id}','${d}',${i},'inicio',this)">
+        <input type="time" class="field ag-time${bad}" aria-label="${nome}, intervalo ${i + 1}, início" value="${agEsc(r.inicio)}"${attrs}${dis} onchange="agendaSetHora(${convJsArg(id)},'${d}',${i},'inicio',this)">
         <span class="ag-ate">até</span>
-        <input type="time" class="field ag-time${bad}" aria-label="${nome}, intervalo ${i + 1}, fim" value="${agEsc(r.fim)}"${attrs}${dis} onchange="agendaSetHora('${id}','${d}',${i},'fim',this)">
+        <input type="time" class="field ag-time${bad}" aria-label="${nome}, intervalo ${i + 1}, fim" value="${agEsc(r.fim)}"${attrs}${dis} onchange="agendaSetHora(${convJsArg(id)},'${d}',${i},'fim',this)">
       </div>
-      ${edit ? `<button type="button" class="btn btn-ghost btn-sm ag-rm" aria-label="Remover intervalo ${i + 1} de ${nome}" onclick="agendaRemove('${id}','${d}',${i})">Remover</button>` : ''}
+      ${edit ? `<button type="button" class="btn btn-ghost btn-sm ag-rm" aria-label="Remover intervalo ${i + 1} de ${nome}" onclick="agendaRemove(${convJsArg(id)},'${d}',${i})">Remover</button>` : ''}
     </div>
-    ${msgs.length ? `<div class="ag-err" id="ag-err-${id}-${d}-${i}" role="alert"><strong>Erro:</strong> ${msgs.map(agEsc).join(' ')}</div>` : ''}
-    <div class="ag-note" id="ag-note-${id}-${d}-${i}">${agEsc(agNote(id, d, i))}</div>`;
+    ${msgs.length ? `<div class="ag-err" id="ag-err-${apuEsc(id)}-${d}-${i}" role="alert"><strong>Erro:</strong> ${msgs.map(agEsc).join(' ')}</div>` : ''}
+    <div class="ag-note" id="ag-note-${apuEsc(id)}-${d}-${i}">${agEsc(agNote(id, d, i))}</div>`;
   }).join('');
   const headErr = er.head.length ? `<div class="ag-err" role="alert"><strong>Erro:</strong> ${er.head.map(agEsc).join(' ')}</div>` : '';
   let acoes = '';
@@ -5637,13 +5712,13 @@ function agendaDiaHtml(id, d, rows, edit){
     const cheio = rows.length >= AGENDA_MAX_INTERVALOS;
     acoes = `<div class="ag-actions">
       ${cheio ? `<span class="ag-off" style="margin:0;align-self:center">Limite de ${AGENDA_MAX_INTERVALOS} intervalos neste dia.</span>`
-              : `<button type="button" class="btn btn-ghost btn-sm ag-btn" id="ag-add-${id}-${d}" onclick="agendaAdd('${id}','${d}')">Adicionar intervalo</button>`}
-      ${rows.length ? `<button type="button" class="btn btn-ghost btn-sm ag-btn" id="ag-cpbtn-${id}-${d}" aria-expanded="${ui.copy && ui.copy.from === d ? 'true' : 'false'}" onclick="agendaCopiarAbre('${id}','${d}')">Copiar para…</button>` : ''}
+              : `<button type="button" class="btn btn-ghost btn-sm ag-btn" id="ag-add-${apuEsc(id)}-${d}" onclick="agendaAdd(${convJsArg(id)},'${d}')">Adicionar intervalo</button>`}
+      ${rows.length ? `<button type="button" class="btn btn-ghost btn-sm ag-btn" id="ag-cpbtn-${apuEsc(id)}-${d}" aria-expanded="${ui.copy && ui.copy.from === d ? 'true' : 'false'}" onclick="agendaCopiarAbre(${convJsArg(id)},'${d}')">Copiar para…</button>` : ''}
     </div>`;
   }
   const copia = ui.copy && ui.copy.from === d ? agCopyHtml(id, d) : '';
-  return `<div class="ag-day${temErro ? ' has-err' : ''}" id="ag-day-${id}-${d}">
-    <div class="ag-head"><span class="ag-name">${nome}</span><span class="ag-sum" id="ag-sum-${id}-${d}">${agEsc(agSumText(rows))}</span></div>
+  return `<div class="ag-day${temErro ? ' has-err' : ''}" id="ag-day-${apuEsc(id)}-${d}">
+    <div class="ag-head"><span class="ag-name">${nome}</span><span class="ag-sum" id="ag-sum-${apuEsc(id)}-${d}">${agEsc(agSumText(rows))}</span></div>
     ${headErr}${rows.length ? linhas : `<div class="ag-off">Não atende neste dia.</div>`}${acoes}${copia}
   </div>`;
 }
@@ -5655,15 +5730,15 @@ function agCopyHtml(id, d){
   const subst = outros.filter(x => c.sel.includes(x) && dias[x].length).map(x => diasLabels[x]);
   return `<div class="ag-copy" role="group" aria-label="Copiar a agenda de ${agendaDiasNome[d]} para outros dias">
     <div style="font-weight:700">Copiar a agenda de ${agendaDiasNome[d]} para:</div>
-    <div class="ag-copy-days">${outros.map(x => `<label><input type="checkbox" id="ag-cp-${id}-${x}" ${c.sel.includes(x) ? 'checked' : ''} onchange="agendaCopiarSel('${id}','${x}',this.checked)"> ${diasLabels[x]}</label>`).join('')}</div>
+    <div class="ag-copy-days">${outros.map(x => `<label><input type="checkbox" id="ag-cp-${apuEsc(id)}-${x}" ${c.sel.includes(x) ? 'checked' : ''} onchange="agendaCopiarSel(${convJsArg(id)},'${x}',this.checked)"> ${diasLabels[x]}</label>`).join('')}</div>
     <div class="ag-actions" style="margin-top:0">
-      <button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaCopiarAtalho('${id}','uteis')">Dias úteis</button>
-      <button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaCopiarAtalho('${id}','todos')">Todos os dias</button>
+      <button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaCopiarAtalho(${convJsArg(id)},'uteis')">Dias úteis</button>
+      <button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaCopiarAtalho(${convJsArg(id)},'todos')">Todos os dias</button>
     </div>
     <div class="ag-note" role="status">${subst.length ? `Atenção: isto substitui a agenda de ${subst.join(', ')}.` : ''}</div>
     <div class="ag-actions">
-      <button type="button" class="btn btn-accent btn-sm ag-btn" ${c.sel.length ? '' : 'disabled'} onclick="agendaCopiarAplica('${id}')">Aplicar</button>
-      <button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaCopiarCancela('${id}')">Cancelar</button>
+      <button type="button" class="btn btn-accent btn-sm ag-btn" ${c.sel.length ? '' : 'disabled'} onclick="agendaCopiarAplica(${convJsArg(id)})">Aplicar</button>
+      <button type="button" class="btn btn-ghost btn-sm ag-btn" onclick="agendaCopiarCancela(${convJsArg(id)})">Cancelar</button>
     </div>
   </div>`;
 }
@@ -5909,7 +5984,7 @@ function scInnerHtml(id){
     <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Horário de atendimento</div>
     <div class="p3-state" role="status">${agEsc(state)}</div>
     ${edit && !at ? `
-      <div class="p3-row"><button type="button" class="btn btn-accent p3-btn" onclick="scConfirm('${id}',this)">Confirmar horário</button></div>
+      <div class="p3-row"><button type="button" class="btn btn-accent p3-btn" onclick="scConfirm(${convJsArg(id)},this)">Confirmar horário</button></div>
       <div class="p3-note">Confira a agenda semanal acima, salve as alterações e então confirme que o horário de atendimento está pronto.</div>` : ''}
     ${ui ? `<div class="p3-msg ${ui.kind}" role="alert">${agEsc(ui.text)}</div>` : ''}`;
 }
@@ -10064,6 +10139,12 @@ const WA_ATTEND_TEXT = {
 // Texto sempre visível ao lado do ícone (o title só aparece com o mouse); só no atendimento encerrado e aguardando autorização.
 const WA_ATTEND_LABEL = { ended:'Atendimento encerrado', waiting:'Aguardando autorização' };
 let waAttendTimer = null, waAttendSeq = 0;
+// Guarda o estado real do atendimento e redesenha o que depende dele na Visão geral.
+function waAgentSet(st, reason){
+  waAgent = { st, reason: reason || '' };
+  renderStatusList();
+  renderWaOfflineBanner();
+}
 function waAttendRender(st){
   const el = document.getElementById('wa-attend');
   if(!el) return;
@@ -10080,7 +10161,7 @@ async function waAttendPoll(){
   const seq = ++waAttendSeq;
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 10000);
-  let st = 'off';
+  let st = 'off', reason = '', known = false;   // known = o servidor respondeu de fato
   try{
     const res = await apiFetch('/api/whatsapp-attending', { signal: ctrl.signal, quiet: true });
     if(res && res.ok){
@@ -10088,20 +10169,27 @@ async function waAttendPoll(){
       // attending=false: "atendimento_encerrado" = desistência registrada; "nao_autorizado" = aguarda autorização;
       // sem reason (ou outro) = fora do ar.
       st = d && d.attending === true ? 'on' : d?.reason === 'atendimento_encerrado' ? 'ended' : d?.reason === 'nao_autorizado' ? 'waiting' : 'off';
+      reason = d?.reason || '';
+      known = !!d && reason !== 'verificacao_falhou';
     }
   }catch(e){ st = 'off'; }
   clearTimeout(to);
-  if(seq === waAttendSeq && currentUser) waAttendRender(st);
+  if(seq === waAttendSeq && currentUser){
+    waAttendRender(st);
+    waAgentSet(known ? st : 'error', reason);
+  }
 }
 function startWaAttend(){
   stopWaAttend();
   waAttendRender('unknown');
+  waAgentSet('unknown');
   waAttendPoll();
   waAttendTimer = setInterval(waAttendPoll, 30000);
 }
 function stopWaAttend(){
   if(waAttendTimer){ clearInterval(waAttendTimer); waAttendTimer = null; }
   waAttendSeq++;
+  waAgent = { st: 'unknown', reason: '' };
   const el = document.getElementById('wa-attend');
   if(el){ el.style.display = 'none'; el.dataset.state = 'off'; }
   const lab = document.getElementById('wa-attend-label');
@@ -10179,21 +10267,21 @@ function notifFmtDate(iso){
 
 function fmtFranchiseChange(r){
   const a = r.contracted_before, b = r.requested_contracted;
-  if(r.request_type === 'aumento') return `aumentar de ${a} para ${b} profissionais`;
-  if(r.request_type === 'reducao') return `reduzir de ${a} para ${b} profissionais`;
-  return `mudar o limite de profissionais de ${a} para ${b}`;
+  if(r.request_type === 'aumento') return `aumentar de ${apuEsc(a)} para ${apuEsc(b)} profissionais`;
+  if(r.request_type === 'reducao') return `reduzir de ${apuEsc(a)} para ${apuEsc(b)} profissionais`;
+  return `mudar o limite de profissionais de ${apuEsc(a)} para ${apuEsc(b)}`;
 }
 
 function notifRowHtml(source, it){
   if(source.kind === 'decision'){
     const alvo = it.request_type === 'reducao' && it.professional_name
-      ? ` <span class="muted">· desativar ${it.professional_name}</span>` : '';
+      ? ` <span class="muted">· desativar ${apuEsc(it.professional_name)}</span>` : '';
     return `<div class="notif-row">
-      <div class="notif-row-text"><span class="muted">${it.client_name || 'Cliente'}</span> pediu para ${fmtFranchiseChange(it)}${alvo}</div>
+      <div class="notif-row-text"><span class="muted">${apuEsc(it.client_name || 'Cliente')}</span> pediu para ${fmtFranchiseChange(it)}${alvo}</div>
       <div class="notif-row-time">${notifFmtDate(it.requested_at)}</div>
       <div class="notif-row-actions">
-        <button class="btn btn-green btn-sm" onclick="decideFranchise('${it.id}','aprovar',this)">Aprovar</button>
-        <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="decideFranchise('${it.id}','rejeitar',this)">Rejeitar</button>
+        <button class="btn btn-green btn-sm" onclick="decideFranchise(${convJsArg(it.id)},'aprovar',this)">Aprovar</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="decideFranchise(${convJsArg(it.id)},'rejeitar',this)">Rejeitar</button>
       </div>
     </div>`;
   }
@@ -10201,7 +10289,7 @@ function notifRowHtml(source, it){
     const ok = it.status === 'aprovado';
     return `<div class="notif-row">
       <div class="notif-row-text">Seu pedido para ${fmtFranchiseChange(it)} foi <strong style="color:${ok?'var(--green)':'var(--red)'}">${ok?'aprovado':'rejeitado'}</strong>.</div>
-      <div class="notif-row-actions"><span class="notif-row-time">${notifFmtDate(it.resolved_at || it.requested_at)}</span><button class="notif-dismiss" onclick="markOneSeen('clientFranchise','${it.id}')">Marcar visto</button></div>
+      <div class="notif-row-actions"><span class="notif-row-time">${notifFmtDate(it.resolved_at || it.requested_at)}</span><button class="notif-dismiss" onclick="markOneSeen('clientFranchise',${convJsArg(it.id)})">Marcar visto</button></div>
     </div>`;
   }
   if(source.id === 'handoffs') return handoffRowHtml(it);
@@ -12008,6 +12096,7 @@ function waReset(){
   ['wa-recharge-banner','wa-visao-banner','wa-visao-offline','wa-setup'].forEach(id => {
     const el = document.getElementById(id); if(el) el.style.display = 'none';
   });
+  waOfflineShown = '';
   ['wa-chk-1','wa-chk-2'].forEach(id => { const el = document.getElementById(id); if(el) el.checked = false; });
   const f = document.getElementById('wa-adm-filter'); if(f) f.value = '';
 }
@@ -12148,20 +12237,47 @@ function waDroppedBannerHtml(c){
     <button type="button" class="btn btn-accent btn-sm wa-banner-btn" onclick="setTab('whatsapp')">Ir para a conexão do WhatsApp</button>`;
 }
 
-function waOfflineBannerHtml(){
+// Aviso da Visão geral: aparece sempre que o WhatsApp não está atendendo (sem número, desconectado, falha).
+// "Não está atendendo" vem de /api/whatsapp-attending; a conexão ajuda a dizer o porquê. Sem dado, não afirma nada.
+// Conexão nula sozinha não basta: o número da própria empresa atende sem ter conexão nesta rota.
+function waOfflineText(){
   const c = waConn;
-  if(!(currentUser?.role === 'admin' && c)) return '';
-  if(waDropped(c)) return waDroppedBannerHtml(c);
-  let text;
-  if(c.status === 'falhou') text = '⚠️ Não conseguimos concluir a conexão do WhatsApp do seu agente.';
-  else return '';
-  return `<span class="apu-banner-text"><b>${apuEsc(text)}</b></span>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="setTab('whatsapp')">Ver detalhes</button>`;
+  if(waAgent.st === 'on') return '';
+  if(waAgent.st === 'ended') return WA_ATTEND_TEXT.ended;
+  if(waAgent.st === 'waiting') return 'Aguardando autorização: o agente ainda não está respondendo.';
+  if(c && c.status === 'falhou') return 'Não conseguimos concluir a conexão do WhatsApp do seu agente. Ele não está atendendo.';
+  if(waAgent.st === 'unknown') return '';   // ainda verificando
+  if(waAgent.reason === 'modo_transferencia') return 'O número está em modo transferência: o agente não está respondendo.';
+  if(c && c.status === 'desconectado') return 'O WhatsApp está desconectado e o agente não está atendendo.';
+  if(c && (c.status === 'aguardando_popup' || c.status === 'aguardando_confirmacao')) return 'A conexão do WhatsApp ainda não foi concluída. O agente não está atendendo.';
+  if(!c && waAgent.reason === 'sem_numero') return 'Nenhum número de WhatsApp conectado: o agente não está atendendo.';
+  if(waAgent.st === 'off') return 'O WhatsApp está fora do ar: o agente não está atendendo.';
+  return '';
+}
+
+function waOfflineBannerHtml(){
+  if(currentUser?.role !== 'admin') return '';
+  // Queda pela Meta tem texto próprio (a conexão vem do banco, mais atual que o cache do atendimento).
+  if(waConn && waDropped(waConn)) return waDroppedBannerHtml(waConn);
+  const text = waOfflineText();
+  if(!text) return '';
+  const semBotao = waAgent.st === 'ended' || waAgent.st === 'waiting' || waAgent.reason === 'modo_transferencia';
+  return `<span class="apu-banner-text"><span aria-hidden="true">⚠️ </span><b>${apuEsc(text)}</b></span>${semBotao ? '' : `
+    <button type="button" class="btn btn-ghost btn-sm" onclick="setTab('whatsapp')">Ir para a conexão do WhatsApp</button>`}`;
+}
+
+// Só troca o conteúdo quando muda (role="alert" não pode ser lido de novo a cada 30 s).
+let waOfflineShown = '';
+function renderWaOfflineBanner(){
+  const off = document.getElementById('wa-visao-offline');
+  if(!off) return;
+  const html = waOfflineBannerHtml();
+  if(html !== waOfflineShown){ off.innerHTML = html; waOfflineShown = html; }
+  off.style.display = html ? 'flex' : 'none';
 }
 
 function renderWaRechargeBanners(){
-  const off = document.getElementById('wa-visao-offline');
-  if(off){ const oh = waOfflineBannerHtml(); off.innerHTML = oh; off.style.display = oh ? 'flex' : 'none'; }
+  renderWaOfflineBanner();
   const html = waRechargeBannerHtml();
   const visao = document.getElementById('wa-visao-banner');
   if(visao){ visao.innerHTML = html; visao.style.display = html ? 'flex' : 'none'; }
