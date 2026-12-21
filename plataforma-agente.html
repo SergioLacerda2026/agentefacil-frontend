@@ -3013,8 +3013,9 @@ function showApp(){
   applyCurrentUserToUI();
   checkPlatformAdmin();
   initTestChat();
-  loadKnowledgeFromServer();
-  loadSettingsFromServer();
+  // /api/knowledge e /api/settings são só do administrador (o servidor responde 403 somente_admin aos demais).
+  if(currentUser?.role === 'admin') loadKnowledgeFromServer();
+  if(currentUser?.role === 'admin') loadSettingsFromServer();
   if(currentUser?.role === 'admin') loadProfessionalsFromServer();
   if(currentUser?.role === 'admin') loadOverviewFromServer();
   if(currentUser?.role === 'admin') waLoadRechargeBanner();
