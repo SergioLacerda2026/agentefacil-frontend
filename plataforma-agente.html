@@ -839,7 +839,7 @@ label.field-label{display:block}
     <div class="view active" id="view-visao">
       <!-- Requisitos de ativação (só Administrador; GET /api/activation). Some se não se aplica ou se a chamada falhar. -->
       <div id="activation-own" class="card" style="display:none;margin-bottom:16px"></div>
-      <!-- Aviso de WhatsApp desconectado pela Meta/offline/falhou (só Administrador; mesmo GET do aviso de recarga) -->
+      <!-- Aviso de WhatsApp desconectado pela Meta/falhou (só Administrador; mesmo GET do aviso de recarga) -->
       <div id="wa-visao-offline" class="apu-banner wa-banner-bad" role="alert" style="display:none"></div>
       <!-- Escolha da transferência pendente (só Administrador, enquanto handoff_mode_pending) -->
       <div id="hc-pending-banner" class="hc-alert" role="alert" hidden>
@@ -1563,10 +1563,7 @@ label.field-label{display:block}
             <select id="wa-adm-filter" class="field" style="width:auto" onchange="waAdminSetFilter(this.value)">
               <option value="">Todos</option>
               <option value="sem">Não conectado</option>
-              <option value="iniciando">Iniciando</option>
-              <option value="registrando">Registrando</option>
               <option value="online">Conectado</option>
-              <option value="offline">Fora do ar</option>
               <option value="falhou">Falhou</option>
             </select>
             <button class="btn btn-accent btn-sm" onclick="showAddClientForm()">+ Novo cliente</button>
@@ -11865,14 +11862,13 @@ function showToast(msg, duration){
 const WA_STATUS_UI = {
   aguardando_popup:       { cls:'wa-b-warn', icon:'⏳', label:'Abrindo a Meta',          text:'Estamos abrindo a janela da Meta. Conclua o cadastro nela e não feche esta página.' },
   aguardando_confirmacao: { cls:'wa-b-warn', icon:'⏳', label:'Aguardando confirmação',  text:'Recebemos a sua autorização. Estamos confirmando com a Meta; esta tela atualiza sozinha.' },
-  iniciando:    { cls:'wa-b-warn', icon:'⏳', label:'Iniciando',    text:'Recebemos seus dados e estamos iniciando a conexão…' },
-  registrando:  { cls:'wa-b-warn', icon:'⏳', label:'Registrando',  text:'Estamos registrando o seu número no WhatsApp. Esta tela atualiza sozinha enquanto estiver aberta.' },
   online:       { cls:'wa-b-ok',   icon:'✓',  label:'Conectado',    text:'Conectado! Seu agente já atende por este número.' },
-  offline:      { cls:'wa-b-bad',  icon:'⚠',  label:'Fora do ar',      text:'O número saiu do ar e o agente não está recebendo mensagens.' },
   falhou:       { cls:'wa-b-bad',  icon:'⚠',  label:'Falhou',       text:'Não conseguimos concluir a conexão.' },
   desconectado: { cls:'wa-b-off',  icon:'○',  label:'Desconectado', text:'Este número foi desconectado do agente.' },
   desconectado_pela_meta: { cls:'wa-b-bad', icon:'⚠', label:'Desconectado pela Meta', text:'A Meta desconectou este número do nosso sistema.' },
 };
+// Estado que o painel não conhece (servidor antigo) aparece como "Desconectado": nunca texto vazio nem cru.
+const waStatusUi = st => Object.prototype.hasOwnProperty.call(WA_STATUS_UI, st) ? WA_STATUS_UI[st] : WA_STATUS_UI.desconectado;
 const WA_FAIL_TEXT = {
   // Meta (Embedded Signup): mesmos textos do catálogo do backend
   codigo_expirado:         'A autorização da Meta expirou antes de concluir. Abra a conexão de novo e conclua o passo a passo sem demora.',
@@ -11888,8 +11884,8 @@ const WA_FAIL_TEXT = {
   registro_bloqueado:      'O registro deste número no WhatsApp está temporariamente bloqueado para proteger a sua conta: a Meta limita as tentativas.',
   registro_bloqueado_meta: 'A Meta bloqueou novas tentativas de registro deste número por 72 horas.',
   coexistencia_nao_confirmada: 'Não conseguimos confirmar que este número está no aplicativo WhatsApp Business. Abra o aplicativo no celular, confira se o número está ativo nele e abra a conexão de novo.',
+  celular_inativo:         'O número foi desconectado porque o celular principal com o WhatsApp Business ficou cerca de 14 dias sem uso. Abra o WhatsApp Business nesse celular e conecte o número de novo.',
   // Gerais
-  sem_resposta:      'A Meta ainda não respondeu à análise do número. Fale com o suporte.',
   erro_desconhecido:  'Ocorreu um erro inesperado na conexão. Tente de novo; se persistir, fale com o suporte.',
 };
 const WA_ERR_TEXT = {
@@ -11900,7 +11896,6 @@ const WA_ERR_TEXT = {
   integracao_nao_configurada:       'A conexão de WhatsApp ainda não está liberada para sua conta. Fale com o suporte.',
   migracao_pendente:                'Estamos atualizando o sistema. Tente de novo em alguns minutos.',
   sem_conexao:                      'Não há conexão para tentar de novo. Faça o passo a passo.',
-  conexao_nao_pronta:               'A conexão ainda não está online.',
   erro_interno:                     'Erro interno. Tente de novo; se persistir, fale com o suporte.',
   conexao_ja_online:                'O WhatsApp já está conectado. Atualize a página para ver o status.',
   dados_invalidos:                  'Não recebemos os dados da Meta. Refaça o passo 3.',
@@ -11932,10 +11927,12 @@ function waErrorText(r){
   return 'Não foi possível concluir agora. Tente de novo em instantes.';
 }
 
+const waKnownFailure = code => Object.prototype.hasOwnProperty.call(WA_FAIL_TEXT, code);
+
+// Código que o painel não conhece cai no texto genérico (a mensagem que vier do servidor é ignorada).
 function waFailureText(f){
   if(!f) return '';
-  if(f.code && WA_FAIL_TEXT[f.code]) return WA_FAIL_TEXT[f.code];
-  return f.message || 'Não foi possível concluir a conexão.';
+  return waKnownFailure(f.code) ? WA_FAIL_TEXT[f.code] : WA_FAIL_TEXT.erro_desconhecido;
 }
 
 // Wrapper de fetch: devolve sempre { ok, status, data | code, field } — nunca lança
@@ -11990,7 +11987,7 @@ const WA_POPUP_IDLE_UI = { cls:'wa-b-off', icon:'○', label:'Não concluído',
 function waPopupIdle(c){ return waFlowKind === 'meta' && !!c && c.status === 'aguardando_popup' && !waSess; }
 
 function waBadgeHtml(status, forced){
-  const ui = forced || WA_STATUS_UI[status] || { cls:'wa-b-off', label:String(status || '—') };
+  const ui = forced || waStatusUi(status);
   return `<span class="wa-badge ${ui.cls}">${ui.icon ? ui.icon + ' ' : ''}${apuEsc(ui.label)}</span>`;
 }
 
@@ -12082,11 +12079,11 @@ function renderWaStatus(){
   }
   const c = waConn;
   const idle = waPopupIdle(c);
-  const ui = idle ? WA_POPUP_IDLE_UI : (WA_STATUS_UI[c.status] || { text:'' });
+  const ui = idle ? WA_POPUP_IDLE_UI : waStatusUi(c.status);
   let html = `<div class="wa-status-head">${waBadgeHtml(c.status, idle ? WA_POPUP_IDLE_UI : null)}</div>
     <div class="wa-status-text">${apuEsc(ui.text)}</div>`;
   if(c.failure){
-    html += `<div class="wa-note"><b>${c.status === 'registrando' ? 'Aviso' : 'Motivo'}:</b> ${apuEsc(waFailureText(c.failure))}</div>`;
+    html += `<div class="wa-note"><b>Motivo:</b> ${apuEsc(waFailureText(c.failure))}</div>`;
   }
   if(waFlowKind === 'meta' && c.retry_action === 'aguardar'){
     html += `<div class="wa-note">Aguarde e use “Atualizar” mais tarde. Quando o bloqueio terminar, aparece o botão “Tentar de novo”.</div>`;
@@ -12139,7 +12136,7 @@ function waRechargeBannerHtml(){
 // "já esteve conectado e não está online" continua sendo desconectado, mesmo se o cliente desistir no meio.
 function waDropped(c){
   return c.status === 'desconectado_pela_meta' ||
-    (!!c.connected_at && ['aguardando_popup','aguardando_confirmacao','registrando','falhou'].includes(c.status));
+    (!!c.connected_at && ['aguardando_popup','aguardando_confirmacao','falhou'].includes(c.status));
 }
 
 function waDroppedBannerHtml(c){
@@ -12156,8 +12153,7 @@ function waOfflineBannerHtml(){
   if(!(currentUser?.role === 'admin' && c)) return '';
   if(waDropped(c)) return waDroppedBannerHtml(c);
   let text;
-  if(c.status === 'offline') text = '⚠️ O WhatsApp do seu agente está offline. O agente não está recebendo mensagens.';
-  else if(c.status === 'falhou') text = '⚠️ Não conseguimos concluir a conexão do WhatsApp do seu agente.';
+  if(c.status === 'falhou') text = '⚠️ Não conseguimos concluir a conexão do WhatsApp do seu agente.';
   else return '';
   return `<span class="apu-banner-text"><b>${apuEsc(text)}</b></span>
     <button type="button" class="btn btn-ghost btn-sm" onclick="setTab('whatsapp')">Ver detalhes</button>`;
@@ -12235,9 +12231,7 @@ function waSchedulePoll(){
     waPollStatus = st; waPollStart = Date.now(); waPollBackoff = 1; waPollFails = 0; waPollPaused = false;
   }
   const el = Date.now() - waPollStart;
-  let base = null;
-  if(st === 'iniciando') base = el < 120000 ? 5000 : null;
-  else base = el < 300000 ? 10000 : (el < 900000 ? 30000 : null);
+  const base = el < 300000 ? 10000 : (el < 900000 ? 30000 : null);
   if(base === null){ waPollPaused = true; renderWaStatus(); return; }
   waPollTimer = setTimeout(waPollTick, base * waPollBackoff);
 }
@@ -12380,7 +12374,7 @@ const WA_OFF_FALLBACK = 'A conexão de WhatsApp ainda não está liberada para s
 const WA_COMPLETE_GAPS = [0, 5000, 12000];   // tentativas do /meta/complete, contadas a partir da chegada do `code` (vale ~30 s)
 const WA_CODE_WINDOW_MS = 25000;
 
-const waIsLive = st => st === 'iniciando' || st === 'registrando' || st === 'aguardando_popup' || st === 'aguardando_confirmacao';
+const waIsLive = st => st === 'aguardando_popup' || st === 'aguardando_confirmacao';
 const waSleep = ms => new Promise(r => setTimeout(r, ms));
 function waMeta(){ return (waConfig && waConfig.meta) || null; }
 
@@ -12837,23 +12831,6 @@ function waFmtAny(v){
   return String(v);
 }
 
-// offline_reasons: itens com code e/ou message viram "63000 — Número desconectado (simulado).";
-// vários itens separados por "; ". Aceita array de itens OU um objeto solto {code, message}
-// (tratado como item único). Qualquer outro formato cai no waFmtAny.
-function waFmtOfflineReasons(v){
-  const isItem = x => !!x && typeof x === 'object' && !Array.isArray(x) && (x.code != null || !!x.message);
-  const items = Array.isArray(v) ? v : (isItem(v) ? [v] : null);
-  if(!items || !items.length) return waFmtAny(v);
-  const parts = items.map(x => {
-    if(x && typeof x === 'object' && (x.code != null || x.message)){
-      const msg = x.message ? String(x.message).replace(/[.\s]+$/, '') : '';
-      return x.code != null && msg ? `${x.code} — ${msg}` : (x.code != null ? String(x.code) : msg);
-    }
-    return typeof x === 'string' ? x.replace(/[.\s]+$/, '') : JSON.stringify(x);
-  });
-  return parts.join('; ') + '.';
-}
-
 function waAdminDetailHtml(id){
   return `<div class="wa-adm-box" id="wa-adm-block-${id}">${waAdminBlockInner(id)}</div>`;
 }
@@ -12867,59 +12844,29 @@ function waAdminBlockInner(id){
   const c = waAdmin.byClient[id];
   if(!c) return title + '<div style="font-size:13px;color:var(--muted)">WhatsApp não conectado.</div>';
   const f = c.failure;
-  const failTxt = f ? `${f.code || '—'}${f.step ? ' (' + f.step + ')' : ''}${f.message ? ': ' + f.message : ''}` : '—';
-  let h = title + `<div id="wa-adm-alert-${id}" class="form-alert" style="display:none" role="alert"></div>` +
+  // Código conhecido: código (passo): mensagem. Desconhecido: texto genérico, com o código só para diagnóstico.
+  let failTxt = '—';
+  if(f){
+    failTxt = waKnownFailure(f.code)
+      ? `${f.code}${f.step ? ' (' + f.step + ')' : ''}: ${f.message || WA_FAIL_TEXT[f.code]}`
+      : `${WA_FAIL_TEXT.erro_desconhecido}${f.code ? ' (código: ' + f.code + ')' : ''}`;
+  }
+  let h = title +
     waKv('Status', waBadgeHtml(c.status)) +
     waKv('Número', apuEsc(waFmtPhone(c.phone_e164))) +
     waKv('Nome de exibição', apuEsc(c.display_name || '—')) +
-    waKv('Status do sender', apuEsc(c.sender_status || '—')) +
-    waKv('Em análise pela Meta', c.in_review ? 'Sim' : 'Não') +
     waKv('Falha', apuEsc(failTxt)) +
-    waKv('Motivos de offline', apuEsc(waFmtOfflineReasons(c.offline_reasons))) +
-    waKv('Tentativas', apuEsc(waFmtAny(c.attempts))) +
-    waKv('Última checagem', apuEsc(waFmtDate(c.last_status_check_at))) +
     waKv('Status mudou em', apuEsc(waFmtDate(c.status_changed_at))) +
     waKv('Atualizado em', apuEsc(waFmtDate(c.updated_at))) +
     waKv('Criado em', apuEsc(waFmtDate(c.created_at))) +
     waKv('waba_id', apuEsc(waFmtAny(c.waba_id))) +
     waKv('phone_number_id', apuEsc(waFmtAny(c.phone_number_id)));
-  h += `<div class="wa-actions">
-      <button type="button" class="btn btn-ghost btn-sm" id="wa-adm-refresh-${id}" onclick="waAdminRefresh('${id}')">Atualizar agora</button>
-    </div>`;
   return h;
-}
-
-function waAdminRerender(id){
-  const blk = document.getElementById(`wa-adm-block-${id}`);
-  if(blk) blk.innerHTML = waAdminBlockInner(id);
-  const badge = document.getElementById(`wa-adm-badge-${id}`);
-  if(badge){
-    const c = waAdmin.byClient[id];
-    badge.innerHTML = c ? waBadgeHtml(c.status) : '<span class="wa-badge wa-b-off">Não conectado</span>';
-  }
-}
-
-function waAdminAlert(id, text){
-  setFormAlert(`wa-adm-alert-${id}`, text, text ? 'error' : '');
 }
 
 async function waAdminReload(){
   await loadAdminWaConnections();
   renderClientsList();
-}
-
-async function waAdminRefresh(id){
-  const btn = document.getElementById(`wa-adm-refresh-${id}`);
-  if(btn){ btn.disabled = true; btn.textContent = 'Atualizando…'; }
-  const r = await waRequest('POST', `/api/admin/whatsapp-connections/${encodeURIComponent(id)}/refresh`);
-  if(r.ok && r.data && r.data.connection){
-    waAdmin.byClient[id] = Object.assign({}, waAdmin.byClient[id], r.data.connection, { client_id:id });
-    waAdminRerender(id);
-    showToast('Status atualizado.');
-  }else{
-    if(btn){ btn.disabled = false; btn.textContent = 'Atualizar agora'; }
-    waAdminAlert(id, waErrorText(r));
-  }
 }
 
 // ── INIT ──
