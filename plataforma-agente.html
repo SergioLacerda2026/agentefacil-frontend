@@ -136,6 +136,33 @@ button.st-btn{cursor:pointer}
 .ho-btn-main:disabled{background:rgba(255,255,255,.35);border-color:transparent;color:rgba(255,255,255,.9);opacity:1}
 .ho-more{font-size:12px;opacity:.9}
 .ho-reason{display:block;font-weight:400;font-size:12px;opacity:.95;margin-top:2px}
+/* ── Aba Conversas: bloco de abertos, acervo e tela da conversa ── */
+.cv-group-title{padding:12px 22px 4px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.cv-empty{padding:4px 22px 12px;font-size:13px;color:var(--muted)}
+#cv-block .notif-row{padding:12px 22px}
+#cv-block .notif-row-text{font-size:13px}
+.cv-row{display:flex;gap:12px;padding:12px 22px;cursor:pointer;border-bottom:1px solid var(--border)}
+.cv-row:hover,.cv-row:focus-visible{background:var(--bg)}
+#cv-screen{display:flex;flex-direction:column;gap:10px}
+#cv-screen[hidden],#cv-list-wrap[hidden]{display:none}
+.cv-head{display:flex;flex-direction:column;gap:8px}
+.cv-head-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.cv-title{font-size:15px;font-weight:700;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.cv-info{font-size:13px;line-height:1.45;background:var(--accent-l);color:var(--ink);border-radius:8px;padding:8px 12px}
+.cv-warn{font-size:13px;line-height:1.45;background:var(--amber-l);color:#92400E;border:1px solid #FCD34D;border-radius:8px;padding:8px 12px;font-weight:600}
+.cv-btns{display:flex;flex-wrap:wrap;gap:6px}
+.cv-msgs{background:#ECE5DD;border-radius:10px;padding:12px 10px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;height:min(58vh,560px);min-height:240px}
+.cv-who{font-size:11px;font-weight:700;color:#41525D;margin-bottom:2px}
+.cv-note{align-self:center;max-width:90%;text-align:center;font-size:11px;line-height:1.4;color:#41525D;background:rgba(255,255,255,.75);border-radius:8px;padding:3px 10px}
+#cv-foot{position:sticky;bottom:0;z-index:2;background:var(--bg);padding-bottom:4px}
+.cv-reply{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.cv-reply-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+@media(max-width:600px){
+  .cv-group-title,.cv-empty,#cv-block .notif-row,.cv-row{padding-left:14px;padding-right:14px}
+  .cv-msgs{height:calc(100dvh - 420px);min-height:200px}
+  .cv-btns .btn,.cv-reply .btn,#cv-block .notif-row-actions .btn,.cv-head .btn{min-height:44px}
+  .cv-reply textarea{font-size:16px}
+}
 .hc-alert{background:var(--amber-l);border:2px solid var(--amber);color:#92400E;border-radius:12px;padding:14px 18px;margin-bottom:16px;font-size:14px;font-weight:600;line-height:1.45;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
 .hc-alert[hidden]{display:none}
 .hc-alert-text{flex:1 1 260px;min-width:0}
@@ -887,6 +914,14 @@ label.field-label{display:block}
 
     <!-- ══ CONVERSAS ══ -->
     <div class="view" id="view-conversas">
+      <div id="cv-list-wrap">
+      <div class="card" id="cv-block-card" style="margin-bottom:16px" hidden>
+        <div class="card-head">
+          <span class="card-title">Atendimentos abertos</span>
+          <span class="card-desc" style="margin:0">Mostra tudo que está aberto, em qualquer período.</span>
+        </div>
+        <div id="cv-block" style="padding-bottom:6px"></div>
+      </div>
       <div class="card">
         <div class="card-head">
           <span class="card-title">💬 Histórico de conversas</span>
@@ -900,7 +935,10 @@ label.field-label{display:block}
           </div>
         </div>
         <div style="padding:8px 0" id="conv-list"></div>
+        <div id="conv-more" style="padding:4px 22px 16px;text-align:center" hidden></div>
       </div>
+      </div>
+      <div id="cv-screen" hidden></div>
     </div>
 
     <!-- ══ BASE DE CONHECIMENTO ══ -->
@@ -1113,8 +1151,9 @@ label.field-label{display:block}
             <label class="hc-opt-label"><input type="radio" name="hc-mode" value="clinica_liga" onchange="handoffChoicePick(this.value)"><span><b>A empresa liga para o cliente</b><span class="hc-opt-sub">O agente avisa a equipe aqui no painel e a empresa liga para o cliente em poucos minutos.</span></span></label>
             <div class="hc-fields" id="hc-fields-clinica_liga" hidden>
               <div class="field-group">
-                <label class="field-label" for="hc-handoff-phone">Celular de atendimento (obrigatório)</label>
+                <label class="field-label" for="hc-handoff-phone">Celular da empresa para ligar ao cliente (obrigatório)</label>
                 <input class="field" id="hc-handoff-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(11) 99999-9999" oninput="handoffChoiceClearErrors('handoff_phone')">
+                <div class="field-hint">O agente informa este número ao cliente, para ele saber quem vai ligar.</div>
                 <div class="hc-err" id="hc-err-handoff_phone" hidden></div>
               </div>
               <div class="field-group">
@@ -3195,10 +3234,16 @@ const ROLE_VIEWS = {
   profissional: ['visao','agendamentos','conta'],
 };
 
+// Profissional com permissão ampla (todas_ver / todas_assumir) também vê a aba Conversas.
+function roleViews(u){
+  const v = ROLE_VIEWS[u.role];
+  if(!v) return null;
+  return u.role === 'profissional' && ['todas_ver', 'todas_assumir'].includes(u.permissao) ? v.concat('conversas') : v;
+}
 function isViewAllowed(id){
   if(id === 'plat-visao' || id === 'clientes' || id === 'precos' || id === 'comercial') return isPlatformAdmin;
   if(!currentUser) return true;
-  const allowed = ROLE_VIEWS[currentUser.role];
+  const allowed = roleViews(currentUser);
   return allowed ? allowed.includes(id) : true;
 }
 
@@ -3208,7 +3253,7 @@ function isViewAllowed(id){
 // (ex: "Gerenciar →" na Visão Geral) e qualquer outra chamada a setTab().
 function applyRoleNav(){
   if(!currentUser) return;
-  const allowed = ROLE_VIEWS[currentUser.role] || ROLE_VIEWS.admin;
+  const allowed = roleViews(currentUser) || ROLE_VIEWS.admin;
   document.querySelectorAll('[data-view]').forEach(el => {
     el.style.display = allowed.includes(el.dataset.view) ? '' : 'none';
   });
@@ -3228,7 +3273,7 @@ function setTab(id, navEl, tabEl){
   document.getElementById('page-title').textContent = titles[id]||'';
   if(id==='visao'){ loadOverviewFromServer(); waLoadRechargeBanner(); loadOwnActivation(); }
   if(id==='whatsapp') loadWhatsappFromServer();
-  if(id==='conversas') loadConversationsFromServer();
+  if(id==='conversas'){ loadConversationsFromServer(); cvRenderBlock(true); cvRenderScreen(); handoffPollSoon(); if(cv) cvPoll(); }
   if(id!=='testar') testPollStop();
   if(id==='testar'){ syncKbToTest(); testPollStart(); }
   if(id==='conhecimento'){ loadKnowledgeFromServer(); loadKbTemplate(); }
@@ -4708,6 +4753,9 @@ renderStatusList();
 // (não persiste): período volta pra 'hoje' e o acordeão fecha no resetTenantState.
 let convPeriod = 'hoje';
 let conversations = [];
+// Tela da conversa aberta (null = lista) e assinatura do bloco "Atendimentos abertos".
+let cv = null, cvBlockSig = null, cvSeq = 0, cvKickT = null;
+let handoffSilBeeped = new Set();      // alertas de silêncio que já tocaram o bipe (uma vez cada)
 // Acordeão: chave da conversa aberta (ver convRefKey); só uma por vez.
 let expandedConvKey = null;
 // Cache do histórico por sessão: ausente = nunca pedido; 'loading' = em voo;
@@ -4739,16 +4787,14 @@ function convJsArg(v){ return apuEsc(JSON.stringify(String(v))); }
 
 // Rótulo do identificador: o teste do painel não tem telefone real.
 function convIdentifier(c){
-  return c.channel === 'painel_teste' ? '(teste do painel)' : (c.customer_phone || '—');
+  return c.channel === 'painel_teste' ? 'Teste do painel' : (c.customer_phone || '—');
 }
 
-// "Quem falou por último" só a partir de role ('user' = cliente final,
-// 'assistant' = agente). Distinguir humano de IA fica pra quando o sino de
-// transferência for linkado aqui (próxima etapa).
-function convLastAuthorTag(role){
-  return role === 'assistant'
-    ? `<span class="tag tag-accent">🤖 Agente</span>`
-    : `<span class="tag" style="background:var(--bg);color:var(--muted)">👤 Cliente</span>`;
+// "Quem falou por último", só a partir de last_message_role.
+function convLastAuthorTag(c){
+  // A lista só traz last_message_role: 'assistant' pode ser o agente, a equipe ou uma nota do sistema, então vira "Empresa".
+  if(c.last_message_role === 'assistant') return `<span class="tag tag-accent">🏢 Empresa</span>`;
+  return `<span class="tag" style="background:var(--bg);color:var(--muted)">👤 Paciente</span>`;
 }
 
 // Última atividade: só a hora se for hoje, senão dia/mês + hora.
@@ -4781,61 +4827,101 @@ function convAvatar(c){
   };
 }
 
+// Acervo paginado: limit/offset, has_more/next_offset. convListSeq descarta resposta atrasada (troca de período).
+const CV_PAGE = 30, CV_MSG_EVERY_MS = 15000, CV_LIST_EVERY_MS = 60000;
+let convHasMore = false, convNextOffset = 0, convListSeq = 0, convListErr = '', convBackoffUntil = 0;
+const CV_SITUACAO = {
+  aguardando: 'Aguardando atendimento', em_atendimento: 'Em atendimento', nao_atendido: 'Não atendido no prazo',
+  cliente_vai_ligar: 'Cliente vai ligar para a empresa', concluido: 'Concluído',
+};
+function cvSituacaoTag(a){
+  const t = a && CV_SITUACAO[a.situacao];
+  if(!t) return '';
+  const quem = a.situacao === 'em_atendimento' ? (a.mine ? ' (você)' : a.claimed_by_name ? ` (${convEsc(a.claimed_by_name)})` : '') : '';
+  return `<span class="tag ${a.situacao === 'aguardando' || a.situacao === 'nao_atendido' ? 'tag-amber' : 'tag-accent'}">${t}${quem}</span>`;
+}
+// 429: guarda até quando esperar (Retry-After, em segundos) e devolve true.
+function cvBackoff(res){
+  if(res.status !== 429) return false;
+  const s = Number(res.headers.get('Retry-After'));
+  convBackoffUntil = Date.now() + (Number.isFinite(s) && s > 0 ? Math.min(s, 120) : 30) * 1000;
+  return true;
+}
+const convRowId = c => c.conversation_id || `${c.channel}::${c.customer_phone}`;
+
 function setConvPeriod(p){
   convPeriod = p;
-  expandedConvKey = null;
+  conversations = [];
+  convHasMore = false; convNextOffset = 0; convListErr = '';
   loadConversationsFromServer();
 }
 
-async function loadConversationsFromServer(){
+// more = "Carregar mais" (próxima página); quiet = atualização automática (mescla a 1ª página, sem "Carregando…").
+async function loadConversationsFromServer(more, quiet){
   const list = document.getElementById('conv-list');
-  if(list && !conversations.length){
+  const seq = quiet ? convListSeq : ++convListSeq;
+  if(list && !quiet && !more && !conversations.length){
     list.innerHTML = `<div style="padding:20px 22px;color:var(--muted);font-size:13px;text-align:center">Carregando…</div>`;
   }
+  convListErr = '';
   try{
-    const res = await apiFetch(`/api/conversations?period=${encodeURIComponent(convPeriod)}`);
+    const offset = more ? convNextOffset : 0;
+    const res = await apiFetch(`/api/conversations?period=${encodeURIComponent(convPeriod)}&limit=${CV_PAGE}&offset=${offset}`, quiet ? { quiet: true } : {});
+    if(seq !== convListSeq) return;
+    if(cvBackoff(res)) throw new Error('Muitas consultas seguidas. Aguarde um instante.');
     if(!res.ok) throw new Error(`Erro ${res.status}`);
     const data = await res.json();
-    // A lista já vem desc por atividade; reordena defensivamente mesmo assim.
-    conversations = (data.conversations || []).slice()
-      .sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
-    renderConversationsList();
+    if(seq !== convListSeq) return;
+    const page = Array.isArray(data.conversations) ? data.conversations : [];
+    const firstPageOnly = conversations.length <= CV_PAGE;
+    const byId = new Map((more || quiet ? conversations : []).map(c => [convRowId(c), c]));
+    page.forEach(c => byId.set(convRowId(c), c));      // id repetido entre páginas: fica uma só linha
+    conversations = Array.from(byId.values()).sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
+    if(!quiet || firstPageOnly){ convHasMore = data.has_more === true; convNextOffset = Number(data.next_offset) || (offset + page.length); }
   }catch(e){
     console.error('[loadConversationsFromServer] erro:', e);
-    if(list) list.innerHTML = `<div style="padding:20px 22px;color:var(--red);font-size:13px;text-align:center">⚠ Não foi possível carregar as conversas.</div>`;
+    if(!quiet) convListErr = e && /Muitas/.test(e.message) ? e.message : 'Não foi possível carregar as conversas.';
   }
+  renderConversationsList();
 }
+
+function cvOpenRow(cid, phone, channel){ cvOpen({ cid, phone, channel }); }
 
 function renderConversationsList(){
   const list = document.getElementById('conv-list');
+  const moreEl = document.getElementById('conv-more');
   if(!list) return;
   if(!conversations.length){
-    list.innerHTML = `<div style="padding:20px 22px;color:var(--muted);font-size:13px;text-align:center">Nenhuma conversa neste período.</div>`;
+    list.innerHTML = convListErr
+      ? `<div style="padding:20px 22px;color:var(--red);font-size:13px;text-align:center">⚠ ${convEsc(convListErr)}<br><button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="loadConversationsFromServer()">Tentar de novo</button></div>`
+      : `<div style="padding:20px 22px;color:var(--muted);font-size:13px;text-align:center">Nenhuma conversa neste período.</div>`;
+    if(moreEl) moreEl.hidden = true;
     return;
   }
   list.innerHTML = conversations.map(c => {
-    const key = convRefKey(c.conversation_id, c.customer_phone, c.channel);
-    const open = key === expandedConvKey;
     const { cor, ini } = convAvatar(c);
     const nome = convEsc(convIdentifier(c));
-    const tag = convLastAuthorTag(c.last_message_role);
     const preview = convEsc(c.last_message_preview) || '<span style="opacity:.6">sem prévia</span>';
     const count = c.message_count
       ? `<span style="font-size:11px;font-weight:700;color:var(--muted)">${c.message_count} msg${c.message_count === 1 ? '' : 's'}</span>` : '';
     return `
-    <div onclick="toggleConversation(${convJsArg(c.conversation_id || '')},${convJsArg(c.customer_phone)},${convJsArg(c.channel)})" style="display:flex;gap:12px;padding:12px 22px;cursor:pointer;transition:background .12s;border-bottom:1px solid var(--border);background:${open ? 'var(--bg)' : ''}"
-      onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background='${open ? 'var(--bg)' : ''}'">
+    <div class="cv-row" role="button" tabindex="0" onclick="cvOpenRow(${convJsArg(c.conversation_id || '')},${convJsArg(c.customer_phone || '')},${convJsArg(c.channel)})" onkeydown="if(event.key==='Enter')this.click()">
       <div style="width:38px;height:38px;border-radius:50%;background:${cor};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:13px;flex-shrink:0">${ini}</div>
       <div style="flex:1;min-width:0">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px">
-          <span style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nome}</span>${tag}</span>
-          <span style="display:flex;align-items:center;gap:8px;flex-shrink:0">${count}<span style="font-size:11px;font-weight:700;color:var(--muted)">${convFmtActivity(c.last_message_at)}</span><span style="font-size:11px;color:var(--light)">${open ? '▾' : '→'}</span></span>
+          <span style="font-size:13px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nome}</span>
+          <span style="display:flex;align-items:center;gap:8px;flex-shrink:0">${count}<span style="font-size:11px;font-weight:700;color:var(--muted)">${convFmtActivity(c.last_message_at)}</span><span style="font-size:11px;color:var(--light)" aria-hidden="true">→</span></span>
         </div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px 6px;margin-bottom:3px">${convLastAuthorTag(c)}${cvSituacaoTag(c.atendimento)}</div>
         <div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${preview}</div>
       </div>
-    </div>
-    ${open ? `<div style="padding:16px 22px;border-bottom:1px solid var(--border);background:var(--bg);border-left:3px solid var(--accent-l)"><div id="${convDomId(key)}">${convHistoryHtml(key)}</div></div>` : ''}`;
+    </div>`;
   }).join('');
+  if(moreEl){
+    moreEl.hidden = !(convHasMore || convListErr);
+    moreEl.innerHTML = convListErr ? `<div style="color:var(--red);font-size:13px;margin-bottom:6px">⚠ ${convEsc(convListErr)}</div>` : '';
+    if(convHasMore) moreEl.innerHTML += `<button class="btn btn-ghost btn-sm" onclick="loadConversationsFromServer(true)">Carregar mais</button>`;
+  }
 }
 
 // Conteúdo do histórico de uma conversa, renderizado inline no acordeão.
@@ -4861,13 +4947,7 @@ function convHistoryHtml(rowKey){
   }else{
     const trunc = entry.truncated
       ? `<div class="p-sep" style="background:var(--amber-l);color:#92400E">Mostrando só as ${msgs.length} mensagens mais recentes</div>` : '';
-    const bubbles = msgs.map(m => {
-      const dir = m.role === 'assistant' ? 'out' : 'in';
-      return `<div class="p-msg ${dir}">
-        <div class="p-bubble">${convEsc(m.content)}</div>
-        <div class="p-meta${dir === 'out' ? ' right' : ''}">${convFmtMsgTime(m.created_at)}</div>
-      </div>`;
-    }).join('');
+    const bubbles = msgs.map(cvMsgHtml).join('');
     corpo = `<div style="background:#ECE5DD;border-radius:10px;padding:12px 10px;display:flex;flex-direction:column;gap:4px;max-height:420px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain">${trunc}${bubbles}</div>`;
   }
   const prev = (base && base !== 'loading' && base !== 'error' && Array.isArray(base.previous_sessions)) ? base.previous_sessions : [];
@@ -4910,24 +4990,6 @@ function setConvSessionView(rowKey, cid){
   if(heldExpandedId !== null) renderHeld();
 }
 
-// Acordeão: abre/fecha uma conversa. Clicar na já aberta fecha; clicar em outra
-// fecha a anterior e abre a nova. Dispara o fetch do histórico só na 1ª abertura
-// (ou num retry após erro).
-function toggleConversation(conversationId, phone, channel){
-  const key = convRefKey(conversationId, phone, channel);
-  if(expandedConvKey === key){
-    expandedConvKey = null;
-    renderConversationsList();
-    return;
-  }
-  expandedConvKey = key;
-  delete convSessionView[key];
-  const need = !(key in convHistoryCache) || convHistoryCache[key] === 'error';
-  if(need) convHistoryCache[key] = 'loading';
-  renderConversationsList();
-  if(need) loadConversationHistory(conversationId, phone, channel);
-}
-
 // Com conversation_id busca a sessão exata; sem ele (handoff antigo) cai no
 // formato legado phone+channel, que o backend resolve para a sessão mais recente.
 async function loadConversationHistory(conversationId, phone, channel){
@@ -4959,6 +5021,10 @@ async function loadConversationHistory(conversationId, phone, channel){
 function clearConversations(){
   convPeriod = 'hoje';
   conversations = [];
+  convHasMore = false; convNextOffset = 0; convListErr = ''; convListSeq++; convBackoffUntil = 0;
+  cv = null; cvBlockSig = null; handoffSilBeeped = new Set();
+  cvRenderScreen();
+  const blk = document.getElementById('cv-block'); if(blk){ blk.innerHTML = ''; blk.__h = null; }
   expandedConvKey = null;
   expandedCallbackId = null;
   convHistoryCache = {};
@@ -4968,6 +5034,414 @@ function clearConversations(){
   const list = document.getElementById('conv-list');
   if(list) list.innerHTML = '';
 }
+
+// ── CONVERSAS: bloco "Atendimentos abertos" e tela da conversa ──
+// O bloco usa a lista de GET /api/handoffs?v=2 (handoffList), que traz todos os abertos, sem depender do período.
+// A tela da conversa lê GET /api/conversations/history (completo na abertura, depois só ?after= a cada 15 s,
+// com a aba visível) e responde por POST /api/team-reply. Assumir: POST /api/conversations/assume.
+function handoffApplies(){ return NOTIF_SOURCES.find(s => s.id === 'handoffs').applies(); }
+function cvViewActive(){ const v = document.getElementById('view-conversas'); return !!v && v.classList.contains('active'); }
+
+function cvBlockGroups(){
+  const L = handoffList;
+  return [
+    ['Aguardando atendimento', L.filter(h => !handoffIsInfo(h) && !handoffIsEquipe(h) && !handoffIsSem(h) && h.status === 'pendente'), true],
+    ['Em atendimento', L.filter(h => !handoffIsInfo(h) && (handoffIsEquipe(h) || h.status === 'assumido')), true],
+    ['Não atendidos no prazo', L.filter(handoffIsSem), false],
+    ['Cliente vai ligar para a empresa', L.filter(handoffIsInfo), false],
+  ];
+}
+function cvRenderBlock(force){
+  const card = document.getElementById('cv-block-card'), el = document.getElementById('cv-block');
+  if(!card || !el) return;
+  const on = !!currentUser && handoffApplies();
+  card.hidden = !on;
+  if(!on) return;
+  const groups = cvBlockGroups();
+  const sig = JSON.stringify(groups.map(g => g[1].map(h => [h.id, h.status, h.mine, h.claimed_by_name, h.deadline_at, h.kind, h.sem_atendimento, h.ciencia_em, h.desfecho, h.tentativas, h.aviso_cliente, h.silence, h.reason, h.customer_name, handoffClaimBusy.has(h.id), handoffAckBusy.has(h.id), handoffSemBusy.has(h.id)])));
+  if(!force && sig === cvBlockSig) return;
+  cvBlockSig = sig;
+  el.innerHTML = groups.map(([titulo, itens, sempre]) => (!itens.length && !sempre) ? '' :
+    `<div class="cv-group-title">${titulo}${itens.length ? ` (${itens.length})` : ''}</div>` +
+    (itens.length ? itens.map(handoffRowHtml).join('') : '<div class="cv-empty">Nenhum no momento.</div>')).join('');
+}
+
+// Troca o HTML só se mudou, devolvendo o foco e o cursor ao campo que estava em uso (polling não atrapalha a digitação).
+function cvSetHtml(el, html, fix){
+  if(!el || el.__h === html) return;
+  const ae = document.activeElement;
+  const keep = ae && ae.id && el.contains(ae) ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
+  el.innerHTML = html; el.__h = html;
+  if(fix) fix();
+  if(keep){
+    const n = document.getElementById(keep.id);
+    if(n){ n.focus({ preventScroll: true }); try{ if(keep.s != null) n.setSelectionRange(keep.s, keep.e); }catch(e){} }
+  }
+}
+function cvUuid(){
+  if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 3 | 8)).toString(16); });
+}
+
+const CV_KIND = { audio:'Áudio', image:'Imagem', imagem:'Imagem', video:'Vídeo', document:'Documento', documento:'Documento', sticker:'Figurinha', location:'Localização', contact:'Contato' };
+const CV_RESULT = {
+  resolvido:'Resolvido', agendou_consulta:'Agendamento feito', cliente_vai_retornar:'Cliente vai retornar',
+  nao_consegui_falar:'Não consegui falar', outro:'Outro', retorno_agendado:'Retorno agendado',
+  encerrada_sem_confirmacao:'Encerrada sem confirmação da equipe',
+};
+function cvContentText(m){
+  const k = String(m.content_kind || '').toLowerCase();
+  const lab = k && k !== 'text' && k !== 'texto' ? `[${CV_KIND[k] || 'Arquivo'}]` : '';
+  const t = typeof m.content === 'string' ? m.content : '';
+  return lab ? (t ? `${lab} ${t}` : `${lab} (o painel não exibe este conteúdo)`) : t;
+}
+// Quem escreveu aparece sempre em texto: Paciente, Agente, nome da pessoa da equipe ou "Equipe (celular)".
+// author 'sistema' é uma nota no meio da conversa, não um balão.
+function cvMsgHtml(m){
+  const au = m.author || (m.role === 'assistant' ? 'agente' : 'paciente');
+  const txt = convEsc(cvContentText(m)), hora = convFmtMsgTime(m.created_at);
+  if(au === 'sistema') return `<div class="cv-note">${txt}${hora ? ` · ${hora}` : ''}</div>`;
+  const out = au !== 'paciente';
+  const quem = au === 'agente' ? 'Agente' : au === 'equipe' ? (m.author_name ? convEsc(m.author_name) : 'Equipe (celular)') : 'Paciente';
+  return `<div class="p-msg ${out ? 'out' : 'in'}"><div class="p-bubble"><div class="cv-who">${quem}</div>${txt}</div><div class="p-meta${out ? ' right' : ''}">${hora}</div></div>`;
+}
+
+function cvOpen(o){
+  const pushed = cv ? cv.pushed : false;
+  cv = { key: ++cvSeq, cid: o.cid || '', phone: o.phone || '', channel: o.channel || 'whatsapp', follow: !!o.follow, hid: o.hid || '', name: o.name || '',
+    openConclude: !!o.openConclude, msgs: [], ids: new Set(), cursor: '', atend: null, win: { open: null, exp: '', lastIn: '' }, prev: [], trunc: false,
+    loading: true, err: '', net: false, polling: false, text: '', uuid: cvUuid(), sentText: null, sending: false, sendErr: '', latest: '', notice: '', assuming: false, pushed };
+  if(!pushed){ try{ history.pushState({ cv: 1 }, ''); cv.pushed = true; }catch(e){} }
+  setTab('conversas');
+  const ct = document.querySelector('.content'); if(ct) ct.scrollTop = 0;
+  cvRenderScreen(true);
+  cvLoad();
+}
+function cvClose(fromPop){
+  const p = cv && cv.pushed;
+  cv = null;
+  cvRenderScreen();
+  cvRenderBlock(true);
+  if(p && !fromPop){ try{ history.back(); }catch(e){} }
+}
+function cvOpenLatest(){ if(cv && cv.latest) cvOpen({ cid: cv.latest, phone: cv.phone, channel: cv.channel }); }
+// "Vou atender", faixa e sino levam para cá. Para WhatsApp segue a conversa ATUAL do telefone (o pedido pode ser de uma sessão antiga).
+function cvOpenHandoff(id, conclude){
+  const h = handoffList.find(x => x.id === id);
+  if(!h) return;
+  closeNotifPanel();
+  const ch = h.channel || 'whatsapp';
+  cvOpen({ cid: h.conversation_id || '', phone: h.customer_phone || '', channel: ch, follow: ch === 'whatsapp' && !!h.customer_phone && !handoffIsTeste(h), hid: h.id, name: h.customer_name || '', openConclude: !!conclude });
+}
+
+function cvApply(c, d, after, keepCursor){
+  if(d.conversation_id) c.cid = d.conversation_id;
+  if(!after){ c.msgs = []; c.ids = new Set(); c.prev = Array.isArray(d.previous_sessions) ? d.previous_sessions : []; c.trunc = !!d.truncated; }
+  (Array.isArray(d.messages) ? d.messages : []).forEach(m => {
+    const k = m.id != null ? String(m.id) : null;
+    if(k && c.ids.has(k)) return;                      // o servidor pode repetir mensagens do mesmo instante
+    if(k) c.ids.add(k);
+    c.msgs.push(m);
+  });
+  if(!keepCursor){
+    const last = c.msgs.length ? c.msgs[c.msgs.length - 1].id : null;
+    c.cursor = last != null ? String(last) : (d.next_cursor ? String(d.next_cursor) : c.cursor);
+  }
+  if(d.window_open !== undefined) c.win = { open: d.window_open, exp: d.window_expires_at || '', lastIn: d.last_inbound_at || '' };
+  if(d.atendimento !== undefined) c.atend = d.atendimento;
+}
+function cvLastInbound(c){
+  if(c.win.lastIn) return c.win.lastIn;
+  for(let i = c.msgs.length - 1; i >= 0; i--){ const m = c.msgs[i]; if(m.author === 'paciente' || (!m.author && m.role === 'user')) return m.created_at; }
+  return '';
+}
+
+async function cvLoad(){
+  const c = cv;
+  if(!c) return;
+  c.loading = true; c.err = '';
+  cvRenderScreen();
+  const qs = new URLSearchParams(c.follow || !c.cid ? { phone: c.phone, channel: c.channel } : { conversation_id: c.cid });
+  try{
+    const res = await apiFetch(`/api/conversations/history?${qs}`);
+    if(cv !== c) return;
+    if(cvBackoff(res)) c.err = 'Muitas consultas seguidas. Aguarde um instante e tente de novo.';
+    else if(res.status === 404) c.err = 'Esta conversa não foi encontrada.';
+    else if(!res.ok) c.err = 'Não foi possível carregar a conversa.';
+    else{ cvApply(c, await res.json(), false); c.net = false; c.follow = false; }
+  }catch(e){
+    if(cv === c) c.err = 'Não foi possível conectar ao servidor.';
+  }
+  if(cv !== c) return;
+  c.loading = false;
+  cvRenderScreen(true);
+  if(c.openConclude && !c.err){ c.openConclude = false; const h = cvHandoff(); if(h) handoffOpenConclude(h.id); }
+}
+// Só o que chegou depois (after=<id da última mensagem>); cursor_invalido recarrega tudo; 429 espera o Retry-After.
+async function cvPoll(){
+  const c = cv;
+  if(!c || c.loading || c.polling || !c.cid || document.hidden || !cvViewActive() || Date.now() < convBackoffUntil) return;
+  c.polling = true;
+  try{
+    for(let i = 0; i < 5; i++){
+      const qs = new URLSearchParams({ conversation_id: c.cid });
+      if(c.cursor) qs.set('after', c.cursor);
+      const res = await apiFetch(`/api/conversations/history?${qs}`, { quiet: true, skipAuthGuard: true });
+      if(cv !== c || cvBackoff(res)) return;
+      if(res.status === 400){
+        const e = await res.json().catch(() => ({}));
+        if((e.code || e.error) === 'cursor_invalido'){ c.polling = false; cvLoad(); return; }
+      }
+      if(!res.ok){ c.net = res.status >= 500 || res.status === 401; break; }
+      const d = await res.json();
+      c.net = false;
+      cvApply(c, d, true);
+      if(d.has_more !== true) break;
+    }
+  }catch(e){
+    if(cv === c) c.net = true;
+  }
+  if(cv === c){ c.polling = false; cvRenderScreen(); }
+}
+function cvKick(){ clearTimeout(cvKickT); cvKickT = setTimeout(cvPoll, 400); }
+
+function cvHandoff(){
+  const c = cv;
+  const id = c && ((c.atend && c.atend.handoff_id) || c.hid);
+  return id ? (handoffList.find(x => String(x.id) === String(id)) || null) : null;
+}
+
+// Atendimento aberto pela equipe pelo celular: status 'assumido' e ninguém como responsável.
+function cvSemResp(a, h){
+  if(a && a.status === 'assumido') return !a.claimed_by && !a.claimed_by_name;
+  return handoffSemResponsavel(h);
+}
+
+function cvHeadHtml(){
+  const c = cv, a = c.atend || {}, h = cvHandoff(), teste = c.channel === 'painel_teste';
+  const nome = teste ? 'Teste do painel' : String(c.name || (h && h.customer_name) || '').trim();
+  const fone = teste ? '' : (formatApptPhone(c.phone) || c.phone);
+  let out = `<div class="cv-head-top"><button type="button" class="btn btn-ghost btn-sm" onclick="cvClose()">← Voltar para a lista</button><span class="cv-title">${apuEsc(nome && fone ? `${nome} · ${fone}` : (nome || fone || 'Conversa'))}</span>${cvSituacaoTag(a)}</div>`;
+  const res = a.resultado || a.result || (h && h.result);
+  if(res && CV_RESULT[res]) out += `<div class="cv-info">Resultado: ${CV_RESULT[res]}.</div>`;
+  if(teste) out += '<div class="cv-info">Teste do painel: o cliente é simulado. Aqui não é possível assumir nem responder.</div>';
+  if(c.net) out += '<div class="cv-warn" role="alert">Sem conexão: esta tela não está atualizando. Vamos tentar de novo em instantes.</div>';
+  const s = a.silence, hid = a.handoff_id || c.hid;
+  if(s && s.release_at && (a.can_reply || a.mine || (cvSemResp(a, h) && handoffCanAssume()))){
+    out += `<div class="cv-info">O agente volta a responder às ${handoffFmtHora(s.release_at)} se a equipe não escrever.</div>`;
+    if(s.alert === true && hid) out += `<div class="cv-warn" role="alert">Você ainda está atendendo?</div><div class="cv-btns"><button type="button" class="btn btn-accent btn-sm" onclick="cvKeepAttending(${convJsArg(hid)})">Ainda estou atendendo</button><button type="button" class="btn btn-ghost btn-sm" onclick="cvOpenConclude()">Concluir</button></div>`;
+  }
+  if(h && handoffIsSem(h)) out += `<div class="cv-warn">${handoffSemBlocoHtml(h)}</div>`;
+  if(c.prev.length){
+    out += `<details><summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--muted)">Conversas anteriores deste telefone (${c.prev.length})</summary><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${c.prev.map(p =>
+      `<button type="button" class="btn btn-ghost btn-sm" style="text-align:left;white-space:normal" onclick="cvOpen({cid:${convJsArg(p.conversation_id)},phone:${convJsArg(c.phone)},channel:${convJsArg(c.channel)}})">${convFmtActivity(p.last_message_at)} · ${convEsc(p.last_message_preview) || 'sem prévia'}</button>`).join('')}</div></details>`;
+  }
+  return out;
+}
+function cvMsgsHtml(){
+  const c = cv;
+  if(c.loading && !c.msgs.length) return '<div class="cv-note">Carregando conversa…</div>';
+  if(c.err && !c.msgs.length) return `<div class="cv-note">⚠ ${apuEsc(c.err)}</div><div class="cv-note"><button type="button" class="btn btn-ghost btn-sm" onclick="cvLoad()">Tentar de novo</button></div>`;
+  if(!c.msgs.length) return '<div class="cv-note">Sem mensagens nesta conversa.</div>';
+  return (c.trunc ? '<div class="cv-note">Mostrando só as mensagens mais recentes</div>' : '') + c.msgs.map(cvMsgHtml).join('');
+}
+// Rodapé: caixa de resposta (só com can_reply e janela aberta), "Assumir", ou só leitura. Sempre com a explicação em texto.
+function cvFootHtml(){
+  const c = cv, a = c.atend || {}, h = cvHandoff();
+  if(c.channel === 'painel_teste' || (!c.msgs.length && (c.loading || c.err))) return '';
+  const closed = c.win.open === false;
+  const contato = handoffContactHtml({ customer_phone: c.phone, channel: c.channel }, 'btn btn-ghost btn-sm');
+  const li = cvLastInbound(c);
+  const fechada = () => `<div class="cv-warn">Passaram mais de 24 horas desde a última mensagem do paciente${li ? ` (${convFmtMsgTime(li)})` : ''}. O WhatsApp não permite responder por aqui.${contato ? ' Você pode ligar ou chamar o cliente no WhatsApp.' : ''}</div>${contato ? `<div class="cv-btns">${contato}</div>` : ''}`;
+  const erro = c.sendErr ? `<div class="pc-err" role="alert">${apuEsc(c.sendErr)}${c.latest ? ' <button type="button" class="btn btn-ghost btn-sm" onclick="cvOpenLatest()">Abrir a conversa mais recente</button>' : ''}</div>` : '';
+  const aviso = c.notice ? `<div class="cv-info" role="status">${apuEsc(c.notice)}</div>` : '';
+  if(a.can_reply){
+    if(closed) return `<div class="cv-reply">${aviso}${fechada()}</div>`;
+    const ate = c.win.exp ? `Você pode responder até ${convFmtMsgTime(c.win.exp)} (janela de 24 horas do WhatsApp). ` : '';
+    return `<div class="cv-reply">${aviso}<div class="cv-info">${ate}Enquanto você atende, o agente fica calado.</div>${erro}<textarea id="cv-text" class="field" rows="3" maxlength="4096" placeholder="Escreva a resposta ao cliente" aria-label="Resposta ao cliente" oninput="cvInput(this)" onkeydown="cvKey(event)" ${c.sending ? 'disabled' : ''}></textarea><div class="cv-reply-row"><span class="notif-row-time" id="cv-count">${c.text.length}/4096</span><button type="button" class="btn btn-accent" ${c.sending ? 'disabled' : ''} onclick="cvSend()">${c.sending ? 'Enviando…' : 'Enviar'}</button></div></div>`;
+  }
+  if(handoffCanAssume()){
+    const semResp = cvSemResp(a, h);
+    const outra = a.assumed_by_other === true && !semResp;
+    const quem = apuEsc(a.claimed_by_name || (h && h.claimed_by_name) || 'Outra pessoa');
+    const msg = outra ? `${quem} está atendendo esta conversa.`
+      : semResp ? 'Em atendimento pela equipe (celular). Para responder por aqui, assuma o atendimento: enquanto você atende, o agente fica calado.'
+      : 'Você ainda não assumiu esta conversa. Para responder, assuma o atendimento: enquanto você atende, o agente fica calado.';
+    return `<div class="cv-reply">${aviso}${erro}<div class="cv-info">${msg}</div>${closed ? fechada() : ''}<div class="cv-btns"><button type="button" class="btn btn-accent" ${c.assuming ? 'disabled' : ''} onclick="cvAssume()">${c.assuming ? 'Assumindo…' : outra ? 'Assumir no lugar' : 'Assumir'}</button></div></div>`;
+  }
+  return `<div class="cv-reply">${closed ? fechada() : ''}<div class="cv-info">Somente leitura: o seu acesso permite ler esta conversa, mas não responder.</div></div>`;
+}
+// "Concluir atendimento" e "Agendar" reaproveitam os formulários do painel (handoffConcludeFormHtml / handoffBookFormHtml).
+function cvActionsHtml(){
+  const h = cvHandoff();
+  if(!h || !handoffCanConclude(h)) return '';
+  const a1 = !!handoffConclude && handoffConclude.id === h.id, a2 = !!handoffBook && handoffBook.id === h.id;
+  return `<div class="cv-btns">${a1 ? '' : `<button type="button" class="btn btn-accent btn-sm" onclick="handoffOpenConclude(${convJsArg(h.id)})">Concluir atendimento</button>`}${a2 ? '' : `<button type="button" class="btn btn-ghost btn-sm" onclick="handoffOpenBook(${convJsArg(h.id)})">Agendar</button>`}</div>${handoffBookedHtml(h)}${handoffConcludeFormHtml(h)}${handoffBookFormHtml(h)}`;
+}
+function cvRenderActions(){
+  const el = document.getElementById('cv-actions');
+  if(cv && el) cvSetHtml(el, cvActionsHtml());
+}
+function cvOpenConclude(){ const h = cvHandoff(); if(h) handoffOpenConclude(h.id); }
+
+function cvRenderScreen(forceBottom){
+  const wrap = document.getElementById('cv-list-wrap'), sc = document.getElementById('cv-screen');
+  if(!wrap || !sc) return;
+  const c = cv;
+  wrap.hidden = !!c; sc.hidden = !c;
+  if(!c){ sc.innerHTML = ''; sc.dataset.k = ''; return; }
+  if(sc.dataset.k !== String(c.key)){
+    sc.dataset.k = String(c.key);
+    sc.innerHTML = '<div class="cv-head" id="cv-head"></div><div class="cv-msgs" id="cv-msgs" role="log" aria-label="Mensagens da conversa"></div><div id="cv-actions"></div><div id="cv-foot"></div>';
+    forceBottom = true;
+  }
+  cvSetHtml(document.getElementById('cv-head'), cvHeadHtml());
+  const box = document.getElementById('cv-msgs'), html = cvMsgsHtml();
+  if(box.__h !== html){
+    const near = forceBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 80, top = box.scrollTop;
+    box.innerHTML = html; box.__h = html;
+    box.scrollTop = near ? box.scrollHeight : top;
+  }
+  cvSetHtml(document.getElementById('cv-foot'), cvFootHtml(), () => { const ta = document.getElementById('cv-text'); if(ta) ta.value = c.text; });
+  cvRenderActions();
+}
+
+function cvInput(el){
+  const c = cv;
+  if(!c) return;
+  c.text = el.value;
+  if(c.sentText !== null && el.value.trim() !== c.sentText){ c.uuid = cvUuid(); c.sentText = null; }   // texto novo = mensagem nova
+  const n = document.getElementById('cv-count'); if(n) n.textContent = `${el.value.length}/4096`;
+}
+function cvKey(e){ if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); cvSend(); } }
+
+const CV_SEND_ERR = {
+  nao_assumido: 'Você ainda não assumiu esta conversa. Use "Assumir".',
+  ja_liberado: 'O atendimento foi liberado e o agente voltou a responder. Assuma de novo para escrever.',
+  assumido_por_outra_pessoa: 'Outra pessoa assumiu esta conversa.',
+  conversa_desatualizada: 'Existe uma conversa mais recente deste cliente.',
+  sem_numero_conectado: 'O WhatsApp da empresa está desconectado. Reconecte na aba WhatsApp. Seu texto continua aqui.',
+  canal_sem_whatsapp: 'Esta conversa não é de WhatsApp, por isso não aceita resposta.',
+  conflito_tente_novamente: 'Outra ação estava em andamento. Tente enviar de novo. Seu texto continua aqui.',
+  envio_falhou: 'O WhatsApp não enviou a mensagem. Nada foi enviado ao cliente e seu texto continua aqui. Tente de novo.',
+};
+async function cvSend(){
+  const c = cv;
+  if(!c || c.sending) return;
+  const text = c.text.trim();
+  if(!text) return;
+  if(text.length > 4096){ c.sendErr = 'A mensagem deve ter até 4096 caracteres.'; cvRenderScreen(); return; }
+  c.sending = true; c.sendErr = ''; c.latest = ''; c.notice = ''; c.sentText = text;
+  cvRenderScreen();
+  try{
+    const res = await apiFetch('/api/team-reply', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversation_id: c.cid, text, client_message_id: c.uuid }),   // mesmo UUID nas novas tentativas: não duplica
+    });
+    const d = await res.json().catch(() => ({}));
+    const code = d.code || d.error;
+    if(cv !== c) return;
+    if(res.ok && d.sent !== false){
+      c.text = ''; c.sentText = null; c.uuid = cvUuid();
+      if(d.message) cvApply(c, { messages: [d.message] }, true, true);   // sem mexer no cursor: o próximo ?after= traz o que chegou no meio
+      if(d.recorded === false){
+        c.msgs.push({ author: 'sistema', content: `Mensagem enviada ao cliente, mas não gravada no histórico: “${text}”`, created_at: new Date().toISOString() });
+        c.notice = 'A mensagem foi enviada ao cliente, mas não foi gravada no histórico. Ela não aparece nesta conversa.';
+      }else if(d.duplicate) c.notice = 'Esta mensagem já tinha sido enviada. Não foi enviada de novo.';
+      if(d.silence && c.atend) c.atend = Object.assign({}, c.atend, { silence: d.silence });
+      cvKick(); handoffPollAt = 0; handoffPollSoon();
+    }else if(res.status === 429){
+      cvBackoff(res);
+      c.sendErr = 'Muitas ações seguidas. Aguarde um instante e envie de novo. Seu texto continua aqui.';
+    }else if(res.status === 401){
+      c.sendErr = 'Sua sessão venceu. Entre de novo: a mensagem não foi enviada.';
+    }else if(code === 'fora_da_janela'){
+      c.win = { open: false, exp: '', lastIn: d.last_inbound_at || c.win.lastIn };
+    }else{
+      c.sendErr = CV_SEND_ERR[code] || 'Não foi possível enviar agora. Seu texto continua aqui. Tente de novo.';
+      if(d.latest_conversation_id) c.latest = d.latest_conversation_id;
+      if(res.status === 409 && code !== 'conflito_tente_novamente') cvKick();
+    }
+  }catch(e){
+    if(cv === c) c.sendErr = 'Sem conexão: não sabemos se a mensagem foi enviada. Seu texto continua aqui. Pode tentar de novo: ela não será enviada em duplicidade.';
+  }
+  if(cv !== c) return;
+  c.sending = false;
+  cvRenderScreen();
+}
+
+const CV_ASSUME_ERR = {
+  canal_sem_whatsapp: 'Esta conversa não é de WhatsApp, por isso não pode ser assumida.',
+  conflito_tente_novamente: 'Outra ação estava em andamento. Tente assumir de novo.',
+  sem_permissao: 'Você não tem permissão para assumir conversas.',
+};
+async function cvAssume(expected){
+  const c = cv;
+  if(!c || c.assuming) return;
+  c.assuming = true; c.sendErr = ''; c.latest = '';
+  cvRenderScreen();
+  let again = null;
+  try{
+    const body = { conversation_id: c.cid };
+    if(expected) body.expected_claimed_by = expected;
+    const res = await apiFetch('/api/conversations/assume', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await res.json().catch(() => ({}));
+    const code = d.code || d.error;
+    if(cv !== c) return;
+    if(res.ok && d.assumed !== false){
+      showToast('✓ Você assumiu esta conversa.');
+      if(d.silence && c.atend) c.atend = Object.assign({}, c.atend, { silence: d.silence });
+      cvKick(); handoffPollAt = 0; handoffPollSoon();
+    }else if(res.status === 409 && code === 'assumido_por_outra_pessoa'){
+      const hh = d.handoff || {};
+      if(confirm(`${hh.claimed_by_name || 'Outra pessoa'} está atendendo. Assumir no lugar?`)) again = hh.claimed_by;
+      else cvKick();
+    }else if(res.status === 409 && code === 'conversa_desatualizada' && d.latest_conversation_id){
+      c.latest = d.latest_conversation_id;
+      c.sendErr = 'Existe uma conversa mais recente deste cliente.';
+    }else if(res.status === 404){
+      c.sendErr = 'Esta conversa não foi encontrada.';
+    }else if(res.status === 429){
+      cvBackoff(res); c.sendErr = 'Muitas ações seguidas. Aguarde um instante e tente de novo.';
+    }else if(res.status !== 401){
+      c.sendErr = CV_ASSUME_ERR[code] || 'Não foi possível assumir agora. Tente de novo.';
+    }
+  }catch(e){
+    if(cv === c) c.sendErr = 'Sem conexão com o servidor. Não foi possível assumir agora.';
+  }
+  if(cv !== c) return;
+  c.assuming = false;
+  cvRenderScreen();
+  if(again) cvAssume(again);
+}
+
+let cvKeepBusy = new Set();
+async function cvKeepAttending(id){
+  if(cvKeepBusy.has(id)) return;
+  cvKeepBusy.add(id);
+  handoffBannerKey = null; handoffRenderAll();
+  try{
+    const res = await apiFetch(`/api/handoffs/${encodeURIComponent(id)}/keep-attending`, { method: 'PATCH' });
+    if(res.ok) showToast('✓ Combinado: o agente continua calado enquanto você atende.');
+    else if(res.status === 404 || res.status === 409) showToast('ℹ️ Este atendimento já foi liberado ou concluído.');
+    else if(res.status === 403) showToast('ℹ️ Só quem está atendendo pode manter o atendimento.');
+    else if(res.status !== 401) showToast('⚠ Não foi possível registrar agora. Tente de novo.');
+  }catch(e){
+    showToast('⚠ Não foi possível conectar ao servidor.');
+  }finally{
+    cvKeepBusy.delete(id);
+    handoffPollAt = 0; handoffPollSoon(); cvKick();
+    handoffRenderAll();
+  }
+}
+
+// Atualização sozinha: conversa aberta a cada 15 s e acervo a cada 60 s, só com a aba do navegador visível.
+setInterval(cvPoll, CV_MSG_EVERY_MS);
+setInterval(() => {
+  if(currentUser && !cv && !document.hidden && cvViewActive() && Date.now() >= convBackoffUntil) loadConversationsFromServer(false, true);
+}, CV_LIST_EVERY_MS);
+document.addEventListener('visibilitychange', () => { if(!document.hidden && cv) cvPoll(); });
+window.addEventListener('popstate', () => { if(cv) cvClose(true); });
 
 // ── FEATURES ──
 const feats=[
@@ -10083,8 +10557,11 @@ const NOTIF_SOURCES = [
     ),
     // Sem markAll: "Marcar tudo como visto" não pode dispensar as transferências dos colegas.
     // Só o que é novo: pendente dentro do prazo, sem atendimento ainda sem ciência e aviso informativo.
-    count: items => items.filter(h => h.kind === 'informativo' ||
-      (h.sem_atendimento === true ? !h.ciencia_em : h.status === 'pendente')).length,
+    // Atendimento já assumido (inclusive o aberto pela própria equipe, kind 'atendimento_equipe') não conta.
+    count: items => items.filter(h => h.kind !== 'atendimento_equipe' && (h.kind === 'informativo' ||
+      (h.sem_atendimento === true ? !h.ciencia_em : h.status === 'pendente'))).length,
+    // O sino só avisa: o que já foi assumido sai (linha e número); o trabalho é na aba Conversas.
+    visible: h => h.kind !== 'atendimento_equipe' && (h.kind === 'informativo' || h.sem_atendimento === true || h.status === 'pendente'),
     markOne: id => apiFetch(`/api/handoffs/${id}/seen`, { method:'PATCH' }),
   },
   {
@@ -10344,7 +10821,7 @@ function renderNotifPanel(){
   // Dentro de cada tipo, o mais recente primeiro; os blocos seguem o item mais recente de cada um.
   const notifTs = (s, it) => { const t = new Date(s.time ? s.time(it) : 0).getTime(); return isNaN(t) ? 0 : t; };
   const groups = sources.map(s => {
-    const items = (notifCache[s.id] || []).slice().sort((a, b) => notifTs(s, b) - notifTs(s, a));
+    const items = (notifCache[s.id] || []).filter(it => !s.visible || s.visible(it)).sort((a, b) => notifTs(s, b) - notifTs(s, a));
     return { s, items, newest: items.length ? notifTs(s, items[0]) : 0 };
   }).filter(g => g.items.length).sort((a, b) => b.newest - a.newest);
   groups.forEach(({ s, items }) => {
@@ -10368,7 +10845,7 @@ function renderNotifPanel(){
     }
   }
   body.scrollTop = prevTop;
-  if(empty) empty.hidden = sources.some(s => (notifCache[s.id] || []).length > 0);
+  if(empty) empty.hidden = groups.length > 0;
   if(markAllBtn) markAllBtn.hidden = !hasSeenItems;
 }
 
@@ -10634,12 +11111,20 @@ function handoffDeadlineText(h){
 
 function handoffIsInfo(h){ return !!h && h.kind === 'informativo'; }
 
+// Atendimento aberto pela própria equipe (respondeu sem transferência, inclusive pelo celular): já está assumido, não pede "Vou atender".
+function handoffIsEquipe(h){ return !!h && h.kind === 'atendimento_equipe'; }
+
+// Alerta de silêncio (aos 30 min): o agente volta a responder aos 60 se a equipe não escrever. Vale para atendimento meu ou sem responsável.
+function handoffSilenceAlerts(){
+  return handoffCanAssume() ? handoffList.filter(h => !handoffIsInfo(h) && h.silence && h.silence.alert === true && (h.mine === true || !h.claimed_by_name)) : [];
+}
+
 // Pedido (modo A) que a equipe não assumiu no prazo: o servidor marca sem_atendimento.
 function handoffIsSem(h){ return !!h && !handoffIsInfo(h) && h.sem_atendimento === true && h.status !== 'assumido'; }
 
 // Transferências pendentes (as que pedem "Vou atender"). Aviso informativo nunca entra aqui.
 function handoffPendingForMe(){
-  return handoffCanAssume() ? handoffList.filter(h => !handoffIsInfo(h) && !handoffIsSem(h) && h.status === 'pendente') : [];
+  return handoffCanAssume() ? handoffList.filter(h => !handoffIsInfo(h) && !handoffIsEquipe(h) && !handoffIsSem(h) && h.status === 'pendente') : [];
 }
 
 // Avisos informativos do modo B (o cliente final recebeu o telefone do consultório).
@@ -10709,16 +11194,29 @@ function handoffBannerRowHtml(h){
   </div>`;
 }
 
+// Linha do alerta de silêncio: avisa em qualquer tela que o agente vai voltar a responder.
+function handoffBannerSilenceRowHtml(h){
+  const busy = cvKeepBusy.has(h.id);
+  return `<div class="ho-row">
+    <span class="ho-main">🔴 <b>${apuEsc(h.customer_name || 'Cliente')}</b>: o agente volta a responder às ${apuEsc(handoffFmtHora(h.silence.release_at))} se a equipe não escrever.<span class="ho-reason">Você ainda está atendendo?</span></span>
+    <span class="ho-actions">
+      <button type="button" class="ho-btn ho-btn-main" ${busy ? 'disabled' : ''} onclick="cvKeepAttending(${convJsArg(h.id)})">${busy ? busyLbl('Registrando…') : 'Ainda estou atendendo'}</button>
+      <button type="button" class="ho-btn" onclick="cvOpenHandoff(${convJsArg(h.id)},true)">Concluir</button>
+    </span>
+  </div>`;
+}
+
 function handoffRenderBanner(){
   const el = document.getElementById('handoff-banner');
   if(!el) return;
-  const pend = handoffAlertItems();
+  const sil = handoffSilenceAlerts();
+  const pend = sil.concat(handoffAlertItems());
   if(!pend.length && !handoffTestOn){ el.hidden = true; el.innerHTML = ''; handoffBannerKey = null; return; }
   // Redesenhar a cada consulta trocaria os botões debaixo do clique: só redesenha se algo mudou.
-  const key = JSON.stringify([handoffTestOn, pend.slice(0, HANDOFF_BANNER_MAX_ROWS + 1).map(x => [x.id, x.kind, x.customer_name, x.customer_phone, x.reason, x.deadline_at, handoffClaimBusy.has(x.id), handoffAckBusy.has(x.id)])]);
+  const key = JSON.stringify([handoffTestOn, pend.slice(0, HANDOFF_BANNER_MAX_ROWS + 1).map(x => [x.id, x.kind, x.customer_name, x.customer_phone, x.reason, x.deadline_at, x.silence && x.silence.release_at, handoffClaimBusy.has(x.id), handoffAckBusy.has(x.id), cvKeepBusy.has(x.id)])]);
   if(key === handoffBannerKey && !el.hidden) return;
   handoffBannerKey = key;
-  const rows = pend.slice(0, HANDOFF_BANNER_MAX_ROWS).map(handoffBannerRowHtml).join('');
+  const rows = pend.slice(0, HANDOFF_BANNER_MAX_ROWS).map(h => sil.includes(h) ? handoffBannerSilenceRowHtml(h) : handoffBannerRowHtml(h)).join('');
   const more = pend.length > HANDOFF_BANNER_MAX_ROWS
     ? `<div class="ho-more">+${pend.length - HANDOFF_BANNER_MAX_ROWS} no sino 🔔</div>` : '';
   const teste = handoffTestOn ? `<div class="ho-row">
@@ -10793,6 +11291,11 @@ function handoffSyncAlert(newArrived){
   }
   // Som: um só temporizador, que não é reiniciado quando o pedido passa de pendente para sem atendimento
   // (sem silêncio e sem bipe duplicado). Para na hora quando não resta nada novo.
+  // Alerta de silêncio: um bipe só por alerta (não entra no bipe repetido).
+  const sil = handoffSilenceAlerts();
+  const novoSil = sil.some(h => !handoffSilBeeped.has(h.id));
+  handoffSilBeeped = new Set(sil.map(h => h.id));
+  if(novoSil) handoffBeep();
   if(!handoffSomAtivo()){
     clearInterval(handoffBeepTimer); handoffBeepTimer = null;
     return;
@@ -10812,6 +11315,8 @@ function handoffRenderAll(){
   if(notifOpen) renderNotifPanel();
   handoffSyncAlert(false);
   handoffRenderLight();
+  cvRenderBlock(true);
+  cvRenderScreen();
 }
 
 function handoffMerge(id, patch){
@@ -10821,6 +11326,7 @@ function handoffMerge(id, patch){
 function handoffRemove(id){
   handoffList = handoffList.filter(x => x.id !== id);
   handoffRenderAll();
+  if(cv) cvKick();                     // a conversa aberta confirma o novo estado (concluída, liberada)
 }
 
 // ── Consulta (polling) ──
@@ -10854,6 +11360,8 @@ function handoffApplyResponse(data, askedPresence){
   if(notifOpen && sig !== handoffListSig) renderNotifPanel();
   handoffListSig = sig;
   handoffSyncAlert(arrived);
+  cvRenderBlock();
+  cvRenderScreen();
 }
 
 function handoffScheduleNext(ms){
@@ -10930,6 +11438,7 @@ function stopHandoffs(){
   handoffBooked = {};
   handoffPollFails = 0;
   handoffConnBad = false;
+  handoffSilBeeped = new Set();
   clearTimeout(handoffTestTimer); handoffTestTimer = null; handoffTestOn = false;
   handoffStopAlert();
   const banner = document.getElementById('handoff-banner');
@@ -11017,19 +11526,27 @@ let handoffConcludeBusy = new Set();
 
 function handoffCanConclude(h){
   return !!h && !handoffIsInfo(h) && h.status === 'assumido' && handoffCanAssume() &&
-    (currentUser.role === 'admin' || h.mine === true);
+    (currentUser.role === 'admin' || h.mine === true || handoffSemResponsavel(h));
+}
+
+// Atendimento aberto pela equipe pelo celular: assumido, mas sem responsável. Quem pode atender conclui, agenda e mantém.
+function handoffSemResponsavel(h){
+  return !!h && h.status === 'assumido' && !h.claimed_by && !h.claimed_by_name;
 }
 
 // Redesenha o sino sem perder o que está sendo digitado (renderNotifPanel preserva o foco da nota).
 function handoffRenderPanel(){
   handoffListSig = null;
   if(notifOpen) renderNotifPanel();
+  cvRenderActions();                   // os formulários agora ficam na tela da conversa
 }
 
 // Rola o corpo do sino o mínimo para o formulário aberto (com Confirmar e Cancelar) caber na janela; se for
 // maior que a janela, alinha o topo dele. Chamado só ao abrir o formulário e quando uma ação do usuário o faz
 // crescer (profissionais/horários carregados) — nunca nos redesenhos do polling.
 function handoffRevealForm(){
+  const cvForm = document.querySelector('#cv-actions .ho-conclude');
+  if(cvForm){ cvForm.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   const body = document.getElementById('notif-panel-body');
   const form = body && body.querySelector('.ho-conclude');
   if(!form) return;
@@ -11554,9 +12071,15 @@ function handoffSemBlocoHtml(it){
     ? `<div class="notif-row-text">O cliente tentou de novo (${apuEsc(total)} vezes)${t.ultima_em ? `, a última às ${apuEsc(handoffFmtHora(t.ultima_em))}` : ''}.</div>` : '';
   const ciente = it.ciencia_em
     ? `<div class="notif-row-text muted">Ciente em ${apuEsc(handoffFmtWhen(it.ciencia_em))}</div>` : '';
+  // aviso_cliente: a mensagem de desculpas. Com enviado=false o cliente NÃO a recebeu, e o texto diz isso com todas as letras.
+  const av = it.aviso_cliente && typeof it.aviso_cliente === 'object' ? it.aviso_cliente : null;
+  const avTxt = av && typeof av.texto === 'string' && av.texto.trim() ? apuEsc(av.texto.trim()) : '';
+  const avHtml = !av ? '' : av.enviado === false
+    ? `<div class="notif-row-text"><b>O cliente NÃO recebeu a mensagem de desculpas.</b>${avTxt ? ` Texto que não foi enviado: “${avTxt}”` : ''}</div>`
+    : `<div class="notif-row-text">Mensagem enviada ao cliente${avTxt ? `: “${avTxt}”` : '.'}</div>`;
   return `<div class="notif-row-text"><b>A equipe não atendeu o cliente no prazo.</b>${desf ? ' ' + apuEsc(desf) : ''}</div>
-      ${desf ? '<div class="notif-row-text muted">O cliente não ficou sem resposta por falha do agente: o agente seguiu atendendo, e o pedido passou do prazo sem ninguém da equipe assumir.</div>' : ''}
-      ${tent}${ciente}`;
+      ${desf && !(av && av.enviado === false) ? '<div class="notif-row-text muted">O cliente não ficou sem resposta por falha do agente: o agente seguiu atendendo, e o pedido passou do prazo sem ninguém da equipe assumir.</div>' : ''}
+      ${avHtml}${tent}${ciente}`;
 }
 
 // "Estou ciente": só silencia. O item continua na lista e o desfecho segue atualizando no polling.
@@ -11664,25 +12187,13 @@ async function ackHandoffInfoWork(id){
 }
 
 // Abre sozinho o histórico da conversa da linha (sem alternar): usado ao assumir o atendimento.
+// Ao assumir ("Vou atender", na faixa, no sino ou no bloco), vai para a aba Conversas com a conversa aberta.
 function handoffOpenHistoryFor(h){
-  if(!h) return;
-  const ch = h.channel || 'whatsapp';
-  const key = convRefKey(h.conversation_id, h.customer_phone, ch);
-  expandedHandoffKey = key;
-  delete convSessionView[key];
-  const need = !(key in convHistoryCache) || convHistoryCache[key] === 'error';
-  if(need) convHistoryCache[key] = 'loading';
-  if(!notifOpen) openNotifPanel(); else renderNotifPanel();
-  if(need) loadConversationHistory(h.conversation_id || '', h.customer_phone, ch);
-  const row = document.querySelector(`#notif-panel-body [data-ho-id="${CSS.escape(String(h.id))}"]`);
-  if(row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+  if(h) cvOpenHandoff(h.id);
 }
 
 // Linha do aviso informativo no sino: nome, telefone e motivo; sem prazo e sem ações de atendimento.
 function handoffInfoRowHtml(it){
-  const ch = it.channel || 'whatsapp';
-  const key = convRefKey(it.conversation_id, it.customer_phone, ch);
-  const open = key === expandedHandoffKey;
   const canal = it.channel ? ` <span class="muted">· ${apuEsc(it.channel)}</span>` : '';
   const motivo = it.reason ? `<div class="notif-row-text muted">Motivo: ${apuEsc(it.reason)}</div>` : '';
   const busy = handoffAckBusy.has(it.id);
@@ -11691,27 +12202,28 @@ function handoffInfoRowHtml(it){
   return `<div class="notif-row" data-ho-id="${apuEsc(it.id)}">
       <div class="notif-row-text"><span class="muted">${apuEsc(it.customer_name || 'Cliente')}</span> pediu atendimento humano. O telefone da empresa já foi informado ao cliente.<br>${apuEsc(formatApptPhone(it.customer_phone) || 'sem telefone')}${canal}</div>
       ${motivo}
-      <div class="notif-row-actions">${visto}</div>
-      <div class="notif-row-actions"><span class="notif-row-time">${notifFmtDate(it.requested_at)}</span><button class="btn btn-ghost btn-sm" onclick="toggleHandoffHistory(${convJsArg(it.conversation_id || '')},${convJsArg(it.customer_phone)},${convJsArg(ch)})">${open ? 'Ocultar histórico' : 'Ver histórico'}</button></div>
-      ${open ? `<div style="border-left:3px solid var(--accent-l);padding-left:10px;margin-top:4px">${convHistoryHtml(key)}</div>` : ''}
+      <div class="notif-row-actions" style="flex-wrap:wrap">${visto}<button type="button" class="btn btn-ghost btn-sm" onclick="cvOpenHandoff(${convJsArg(it.id)})">Abrir conversa</button></div>
+      <div class="notif-row-actions"><span class="notif-row-time">${notifFmtDate(it.requested_at)}</span></div>
     </div>`;
 }
 
-// Linha da transferência no sino.
+// Linha da transferência: serve ao sino (só aviso e atalho) e ao bloco "Atendimentos abertos" da aba Conversas.
+// O estado vem sempre escrito ("Aguardando atendimento", "Em atendimento por…", "Não atendido no prazo").
 function handoffRowHtml(it){
   if(handoffIsInfo(it)) return handoffInfoRowHtml(it);
-  const ch = it.channel || 'whatsapp';
-  const key = convRefKey(it.conversation_id, it.customer_phone, ch);
-  const open = key === expandedHandoffKey;
-  const sem = handoffIsSem(it);
-  const pendente = (!it.status || it.status === 'pendente') && !sem;
+  const sem = handoffIsSem(it), equipe = handoffIsEquipe(it);
+  const pendente = !equipe && (!it.status || it.status === 'pendente') && !sem;
   const canal = it.channel ? ` <span class="muted">· ${apuEsc(it.channel)}</span>` : '';
   const motivo = it.reason ? `<div class="notif-row-text muted">Motivo: ${apuEsc(it.reason)}</div>` : '';
   const dl = pendente ? handoffDeadlineText(it) : '';
   const prazo = pendente
     ? `<span class="notif-row-time" data-deadline="${apuEsc(it.deadline_at || '')}"${dl ? '' : ' hidden'}>${apuEsc(dl)}</span>` : '';
-  const estado = it.status !== 'assumido' ? '' : `<div class="notif-row-text" style="color:var(--green);font-weight:600">${
-    it.mine ? '✅ Você assumiu esta transferência' : `✅ Assumido por ${apuEsc(it.claimed_by_name || 'outra pessoa')}`}</div>`;
+  const estadoTxt = sem ? '' : pendente ? 'Aguardando atendimento'
+    : equipe ? 'Em atendimento pela equipe (celular)'
+    : it.mine ? 'Em atendimento por você' : `Em atendimento por ${it.claimed_by_name || 'outra pessoa'}`;
+  const silTxt = !pendente && !sem && it.silence && it.silence.release_at
+    ? `<div class="notif-row-text muted">O agente volta a responder às ${apuEsc(handoffFmtHora(it.silence.release_at))} se a equipe não escrever.</div>` : '';
+  const estado = estadoTxt ? `<div class="notif-row-text" style="font-weight:600">${apuEsc(estadoTxt)}</div>${silTxt}` : '';
   const busy = handoffClaimBusy.has(it.id);
   const assumir = pendente && handoffCanAssume()
     ? `<button class="btn btn-accent btn-sm" ${busy ? 'disabled' : ''} onclick="claimHandoff(${convJsArg(it.id)})">${busy ? busyLbl('Assumindo…') : 'Vou atender'}</button>` : '';
@@ -11721,14 +12233,7 @@ function handoffRowHtml(it){
     ? (it.ciencia_em ? '' : `<button class="btn btn-accent btn-sm" ${semBusy ? 'disabled' : ''} onclick="ownerSeenHandoff(${convJsArg(it.id)})">${semBusy && handoffSemWhat[it.id] === 'ciencia' ? busyLbl('Registrando…') : 'Estou ciente'}</button>`) +
       `<button class="btn btn-ghost btn-sm" ${semBusy ? 'disabled' : ''} onclick="archiveHandoff(${convJsArg(it.id)})">${semBusy && handoffSemWhat[it.id] === 'arquivar' ? busyLbl('Arquivando…') : 'Arquivar'}</button>`
     : '';
-  const marcar = pendente
-    ? `<button class="notif-dismiss" title="Não registra como a transferência terminou" style="white-space:nowrap" onclick="markOneSeen('handoffs',${convJsArg(it.id)})">Marcar como atendida</button>` : '';
-  const formAberto = !!handoffConclude && handoffConclude.id === it.id;
-  const concluir = handoffCanConclude(it) && !formAberto
-    ? `<button class="btn btn-accent btn-sm" onclick="handoffOpenConclude(${convJsArg(it.id)})">Concluir transferência</button>` : '';
-  const agendarAberto = !!handoffBook && handoffBook.id === it.id;
-  const agendar = handoffCanConclude(it) && !agendarAberto
-    ? `<button class="btn btn-ghost btn-sm" onclick="handoffOpenBook(${convJsArg(it.id)})">Agendar</button>` : '';
+  const abrir = `<button type="button" class="btn btn-ghost btn-sm" onclick="cvOpenHandoff(${convJsArg(it.id)})">Abrir conversa</button>`;
   const novoSem = sem && !it.ciencia_em;
   return `<div class="notif-row" data-ho-id="${apuEsc(it.id)}"${novoSem ? ' style="border-left:4px solid var(--red);background:var(--red-l)"' : ''}>
       <div class="notif-row-text"><span class="muted">${apuEsc(it.customer_name || 'Cliente')}</span> pediu transferência para atendimento humano.<br>${apuEsc(formatApptPhone(it.customer_phone) || 'sem telefone')}${canal}</div>
@@ -11736,13 +12241,8 @@ function handoffRowHtml(it){
       ${motivo}
       ${handoffIsTeste(it) ? `<div class="notif-row-text muted">${HANDOFF_TESTE_NOTA}</div>` : ''}
       ${estado}
-      ${handoffBookedHtml(it)}
-      <div class="notif-row-actions">${assumir}${concluir}${agendar}${handoffContactHtml(it, 'btn btn-ghost btn-sm')}${semAcoes}</div>
-      ${handoffCanConclude(it) ? handoffConcludeFormHtml(it) : ''}
-      ${handoffCanConclude(it) ? handoffBookFormHtml(it) : ''}
-      <div class="notif-row-actions" style="flex-wrap:wrap"><span class="notif-row-time">${notifFmtDate(it.requested_at)}</span>${prazo}<button class="btn btn-ghost btn-sm" onclick="toggleHandoffHistory(${convJsArg(it.conversation_id || '')},${convJsArg(it.customer_phone)},${convJsArg(ch)})">${open ? 'Ocultar histórico' : 'Ver histórico'}</button>${marcar}</div>
-      ${pendente ? '<div class="notif-row-text muted" style="font-size:11px">“Marcar como atendida” não registra como a transferência terminou.</div>' : ''}
-      ${open ? `<div style="border-left:3px solid var(--accent-l);padding-left:10px;margin-top:4px">${convHistoryHtml(key)}</div>` : ''}
+      <div class="notif-row-actions" style="flex-wrap:wrap">${assumir}${abrir}${handoffContactHtml(it, 'btn btn-ghost btn-sm')}${semAcoes}</div>
+      <div class="notif-row-actions" style="flex-wrap:wrap"><span class="notif-row-time">${notifFmtDate(it.requested_at)}</span>${prazo}</div>
     </div>`;
 }
 
