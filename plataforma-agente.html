@@ -427,6 +427,8 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .kb-btns .btn[hidden],.kb-replaced[hidden],.template-desc[hidden]{display:none}
 .kb-replaced{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--amber-l);color:#92400E;border:2px solid var(--amber);border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;font-weight:600;line-height:1.45}
 .kb-replaced span{flex:1 1 220px;overflow-wrap:anywhere}
+#kb-ready-card[hidden],#kb-ready-btn[hidden]{display:none}
+#kb-upload-msg{white-space:pre-line;margin:0 0 16px}
 .act-warnings{border-top:1px solid var(--border);margin-top:10px;padding-top:6px;color:var(--muted);font-size:12px}
 /* Autorização do agente: a situação vai sempre escrita. */
 .act-note{font-weight:700;margin-top:8px}
@@ -961,13 +963,32 @@ label.field-label{display:block}
         <button type="button" class="btn btn-ghost p3-btn" onclick="kbReplacedDismiss()">Entendi</button>
       </div>
 
+      <!-- Confirmação "Testei meu agente e está pronto" (POST /api/knowledge/ready). Só aparece quando o servidor informa knowledge_ready_at. -->
+      <div class="card" id="kb-ready-card" style="margin-bottom:16px" hidden>
+        <div class="card-head">
+          <div>
+            <div class="card-title">✅ Seu agente está pronto?</div>
+            <div class="card-desc">Confirme depois de conferir o que o agente sabe</div>
+          </div>
+        </div>
+        <div style="padding:16px 22px">
+          <div class="template-desc">Este documento é o “cérebro” do agente: ele norteia todo o atendimento do seu consultório. A responsabilidade pelo que está escrito nele é sua, como cliente. Testar antes é recomendado, mas não é obrigatório.</div>
+          <div class="p3-state" id="kb-ready-state" role="status" style="margin-top:12px"></div>
+          <div class="p3-row">
+            <button type="button" class="btn btn-accent p3-btn" id="kb-ready-btn" onclick="kbConfirmReady()">Testei meu agente e está pronto</button>
+            <button type="button" class="btn btn-ghost p3-btn" onclick="setTab('testar')">Ir para Testar agente</button>
+          </div>
+          <div class="p3-msg err" id="kb-ready-msg" role="alert" hidden></div>
+        </div>
+      </div>
+
       <div class="kb-layout">
         <div>
           <div class="card" style="margin-bottom:16px">
             <div class="card-head">
               <div>
                 <div class="card-title">📤 Carregar documentos</div>
-                <div class="card-desc">Formatos aceitos: .txt, .pdf — limite total de 1.000 palavras</div>
+                <div class="card-desc" id="kb-limit-desc">Formato aceito: .txt — limite total definido na sua conta</div>
               </div>
             </div>
             <div style="padding:20px 22px">
@@ -975,27 +996,27 @@ label.field-label{display:block}
               <div style="margin-bottom:16px">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                   <span style="font-size:12px;font-weight:600;color:var(--muted)">Palavras utilizadas</span>
-                  <span style="font-size:12px;font-weight:700" id="word-count-label">0 / 1.000 palavras</span>
+                  <span style="font-size:12px;font-weight:700" id="word-count-label">0 palavras</span>
                 </div>
                 <div style="height:6px;background:var(--border);border-radius:3px;overflow:hidden">
                   <div id="word-count-bar" style="height:100%;background:var(--green);border-radius:3px;width:0%;transition:width .3s,background .3s"></div>
                 </div>
                 <div style="font-size:11px;color:var(--muted);margin-top:5px" id="word-count-hint">
-                  Documentos objetivos funcionam melhor — foque em serviços, horários, preços e FAQ.
+                  Documentos objetivos funcionam melhor — foque em serviços, horário de funcionamento e perguntas frequentes.
                 </div>
               </div>
 
+              <div class="p3-msg err" id="kb-upload-msg" role="alert" hidden></div>
               <div class="upload-zone" id="drop-zone"
                 ondragover="event.preventDefault();this.classList.add('drag')"
                 ondragleave="this.classList.remove('drag')"
                 ondrop="handleDrop(event)">
-                <input type="file" accept=".txt,.pdf" multiple onchange="handleFiles(this.files)">
+                <input type="file" accept=".txt" multiple onchange="handleFiles(this.files);this.value=''">
                 <div class="upload-icon">📂</div>
                 <div class="upload-title">Arraste os arquivos aqui ou clique para selecionar</div>
-                <div class="upload-sub">Você pode carregar múltiplos arquivos — o limite total é de 1.000 palavras combinadas</div>
+                <div class="upload-sub" id="kb-limit-sub">Você pode carregar vários arquivos .txt — o limite total é definido na sua conta</div>
                 <div class="upload-types">
                   <span class="type-pill">.TXT</span>
-                  <span class="type-pill">.PDF</span>
                 </div>
               </div>
             </div>
@@ -1034,12 +1055,12 @@ label.field-label{display:block}
           <div class="card" style="margin-top:16px">
             <div class="card-head"><div class="card-title">💡 Dicas de preenchimento</div></div>
             <div style="padding:16px 22px;display:flex;flex-direction:column;gap:10px">
-              <div class="info-item"><span class="info-ic">✅</span><span>Seja objetivo — 300 a 500 palavras são suficientes para um atendimento eficiente</span></div>
-              <div class="info-item"><span class="info-ic">✅</span><span>Inclua: nome da empresa, serviços, preços, horário de funcionamento e FAQ</span></div>
-              <div class="info-item"><span class="info-ic">✅</span><span>Para preços e tabelas, escreva no próprio .txt — ex: "Serviço A: R$ 350"</span></div>
+              <div class="info-item"><span class="info-ic">✅</span><span>Seja objetivo — textos curtos e claros ajudam o agente a responder melhor</span></div>
+              <div class="info-item"><span class="info-ic">✅</span><span>Inclua: nome do consultório, serviços, endereço, horário de funcionamento e perguntas frequentes</span></div>
+              <div class="info-item"><span class="info-ic">⚠</span><span>Não escreva aqui o valor da consulta nem os horários livres: o valor vem do cadastro do profissional (aba Profissionais) e os horários livres vêm da agenda</span></div>
               <div class="info-item"><span class="info-ic">✅</span><span>Indique o que o agente NÃO deve falar ou prometer</span></div>
-              <div class="info-item"><span class="info-ic">✅</span><span>Atualize o documento quando algo mudar — suba a nova versão e o agente usa imediatamente</span></div>
-              <div class="info-item"><span class="info-ic">⚠</span><span>Limite total: 1.000 palavras combinadas entre todos os documentos ativos</span></div>
+              <div class="info-item"><span class="info-ic">✅</span><span>Para atualizar um documento, envie o arquivo com o mesmo nome: ele substitui o anterior (você será avisado antes)</span></div>
+              <div class="info-item"><span class="info-ic">⚠</span><span id="kb-tip-limit">Limite total definido na sua conta, somando todos os documentos ativos</span></div>
             </div>
           </div>
         </div>
@@ -3355,8 +3376,16 @@ let knowledgeText = ''; // combined text of all active docs — preenchido a par
 let kbDocs = []; // espelho local do que está no banco: [{id, name, ext, content, word_count, active}]
 let kbState = 'loading'; // loading | ready | error: só em 'ready' os números de documentos e palavras são reais
 let kbSeq = 0;           // descarta resposta atrasada (inclusive de outro login)
+let kbWordLimit = null;  // limite real de palavras da conta (word_limit do servidor); null = ainda não informado
+let kbWordTotal = null;  // total de palavras informado pelo servidor (word_count); null = somar os documentos ativos
+let kbReadyAt = null;    // knowledge_ready_at: quando o cliente confirmou "Testei meu agente e está pronto" (null = ainda não)
+let kbReadyKnown = false;   // o servidor mandou o campo knowledge_ready_at; sem ele, o cartão de confirmação não aparece
+let kbReadyHidden = false;  // 409 nao_se_aplica (instalação de vendas): o cartão some
+let kbReadyMsg = '';        // erro da última confirmação, em texto
+let kbReadyFocus = false;   // veio do requisito "confirmar agente pronto": levar até o botão assim que o cartão aparecer
+let kbReadyGen = 0;         // muda no logout: descarta resposta de outro login
 
-const ICONS = {txt:'📄', pdf:'📕', xlsx:'📊', csv:'📊'};
+const ICONS = {txt:'📄', xlsx:'📊', csv:'📊'};
 
 function getExt(name){ return name.split('.').pop().toLowerCase(); }
 
@@ -3367,40 +3396,167 @@ function handleDrop(e){
 }
 
 function handleFiles(files){
+  kbUploadMsgSet('');
   Array.from(files).forEach(f => processFile(f));
 }
-
-const MAX_WORDS = 1000;
 
 function countWords(text){
   return text.trim().split(/\s+/).filter(w=>w.length>0).length;
 }
 
 function getTotalWords(){
+  if(typeof kbWordTotal === 'number') return kbWordTotal;
   return kbDocs.filter(d=>d.active).reduce((sum,d)=>sum+(d.word_count ?? countWords(d.content)),0);
 }
 
+// O limite é o da conta (word_limit de GET /api/knowledge). Enquanto não vier, os textos não dizem número nenhum.
+function kbLimitPhrase(){
+  return kbWordLimit ? `de ${kbWordLimit.toLocaleString('pt-BR')} palavras` : 'definido na sua conta';
+}
+function kbLimitPaint(){
+  const set = (id, t) => { const el = document.getElementById(id); if(el) el.textContent = t; };
+  set('kb-limit-desc', `Formato aceito: .txt — limite total ${kbLimitPhrase()}`);
+  set('kb-limit-sub', `Você pode carregar vários arquivos .txt — o limite total ${kbLimitPhrase()} vale para todos os documentos ativos juntos`);
+  set('kb-tip-limit', `Limite total ${kbLimitPhrase()}, somando todos os documentos ativos`);
+}
+
 function updateWordCounter(){
+  kbLimitPaint();
   const total = getTotalWords();
-  const pct = Math.min((total/MAX_WORDS)*100, 100);
+  const lim = kbWordLimit;
   const label = document.getElementById('word-count-label');
   const bar   = document.getElementById('word-count-bar');
   const hint  = document.getElementById('word-count-hint');
   if(!label) return;
-  label.textContent = `${total.toLocaleString('pt-BR')} / ${MAX_WORDS.toLocaleString('pt-BR')} palavras`;
-  label.style.color = total > MAX_WORDS ? 'var(--red)' : total > 800 ? 'var(--amber)' : 'var(--ink)';
+  const fmt = n => n.toLocaleString('pt-BR');
+  const dica = 'Documentos objetivos funcionam melhor — foque em serviços, horário de funcionamento e perguntas frequentes.';
+  if(!lim){
+    label.textContent = `${fmt(total)} palavras`;
+    label.style.color = 'var(--ink)';
+    bar.style.width = '0%';
+    hint.textContent = dica;
+    hint.style.color = 'var(--muted)';
+    return;
+  }
+  const pct = Math.min((total/lim)*100, 100);
+  const over = total > lim, near = !over && total >= lim*0.8;
+  label.textContent = `${fmt(total)} / ${fmt(lim)} palavras`;
+  label.style.color = over ? 'var(--red)' : near ? 'var(--amber)' : 'var(--ink)';
   bar.style.width = pct+'%';
-  bar.style.background = total > MAX_WORDS ? 'var(--red)' : total > 800 ? 'var(--amber)' : 'var(--green)';
-  if(total > MAX_WORDS){
-    hint.textContent = '⚠ Limite excedido — desative ou remova documentos para continuar.';
+  bar.style.background = over ? 'var(--red)' : near ? 'var(--amber)' : 'var(--green)';
+  if(over){
+    hint.textContent = `⚠ Limite excedido (${fmt(total-lim)} palavras a mais) — desative ou remova documentos para continuar.`;
     hint.style.color = 'var(--red)';
-  } else if(total > 800){
-    hint.textContent = `⚠ Próximo do limite — ${MAX_WORDS-total} palavras restantes.`;
+  } else if(near){
+    hint.textContent = `⚠ Perto do limite — ${fmt(lim-total)} palavras restantes.`;
     hint.style.color = 'var(--amber)';
   } else {
-    hint.textContent = `Documentos objetivos funcionam melhor — foque em serviços, horários, preços e FAQ. ${MAX_WORDS-total} palavras disponíveis.`;
+    hint.textContent = `Dentro do limite — ${fmt(lim-total)} palavras disponíveis. ${dica}`;
     hint.style.color = 'var(--muted)';
   }
+}
+
+// ── Confirmação "Testei meu agente e está pronto" ──
+// GET /api/knowledge traz knowledge_ready_at (null = ainda não confirmou). POST /api/knowledge/ready confirma.
+// Erros: 409 documento_exemplo, 409 base_vazia, 409 nao_se_aplica (instalação de vendas: sem botão), 503 migracao_pendente.
+// O texto do erro vem do servidor (campo error); estes são só o plano B.
+const KB_READY_FALLBACK = {
+  documento_exemplo: 'O seu documento ainda é o texto de exemplo, sem nenhuma alteração. Escreva com os dados do seu consultório, envie o arquivo e confirme de novo.',
+  base_vazia: 'Você ainda não tem um documento ativo com informações suficientes. Envie um arquivo com os dados do seu consultório e confirme de novo.',
+  nao_se_aplica: 'Esta confirmação não se aplica a esta conta.',
+  migracao_pendente: 'O sistema está em atualização. Tente de novo em alguns minutos.',
+};
+function kbReadyWhen(iso){
+  const d = new Date(iso);
+  if(isNaN(d)) return 'data não informada';
+  return `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}`;
+}
+function kbReadyRender(){
+  const card = document.getElementById('kb-ready-card');
+  if(!card) return;
+  const show = kbState === 'ready' && kbReadyKnown && !kbReadyHidden && currentUser?.role === 'admin';
+  card.hidden = !show;
+  if(!show) return;
+  const done = !!kbReadyAt;
+  const st = document.getElementById('kb-ready-state');
+  const btn = document.getElementById('kb-ready-btn');
+  const msg = document.getElementById('kb-ready-msg');
+  st.textContent = done
+    ? `✓ Confirmado: você informou que testou o agente e que ele está pronto, em ${kbReadyWhen(kbReadyAt)}.`
+    : 'Ainda não confirmado. Esta confirmação faz parte dos requisitos para liberar o agente.';
+  btn.hidden = done;
+  msg.hidden = !kbReadyMsg;
+  msg.textContent = kbReadyMsg;
+  if(kbReadyFocus){
+    kbReadyFocus = false;
+    card.scrollIntoView({ block:'start' });
+    if(!btn.hidden) btn.focus({ preventScroll:true });
+  }
+}
+function kbGoToReady(){
+  kbReadyFocus = true;
+  setTab('conhecimento');
+  kbReadyRender();
+}
+function kbConfirmReady(){
+  return withBusy('kb-ready', document.getElementById('kb-ready-btn'), 'Confirmando…', kbConfirmReadyWork);
+}
+async function kbConfirmReadyWork(){
+  const gen = kbReadyGen;
+  kbReadyMsg = '';
+  kbReadyRender();
+  try{
+    const res = await apiFetch('/api/knowledge/ready', { method:'POST' });
+    const data = await res.json().catch(() => ({}));
+    if(gen !== kbReadyGen) return;
+    const code = data && typeof data.code === 'string' ? data.code : '';
+    const text = data && typeof data.error === 'string' && data.error.trim() ? data.error.trim()
+      : (KB_READY_FALLBACK[code] || `Não foi possível confirmar agora (erro ${res.status}). Tente de novo em instantes.`);
+    if(!res.ok){
+      if(res.status === 409 && code === 'nao_se_aplica'){
+        kbReadyHidden = true;
+        kbReadyRender();
+        showToast(`ℹ️ ${text}`, 7000);
+        return;
+      }
+      kbReadyMsg = text;
+      kbReadyRender();
+      return;
+    }
+    if(typeof data.knowledge_ready_at === 'string' && data.knowledge_ready_at){
+      kbReadyAt = data.knowledge_ready_at;
+      kbReadyKnown = true;
+      kbReadyRender();
+    }else{
+      await loadKnowledgeFromServer();   // sem a data na resposta: pergunta de novo ao servidor, sem inventar a hora
+    }
+    showToast('✓ Confirmado: seu agente está pronto.');
+    loadOwnActivation();
+  }catch(e){
+    console.error('[kbConfirmReady] erro:', e);
+    if(gen !== kbReadyGen) return;
+    kbReadyMsg = 'Não foi possível conectar ao servidor. Tente de novo em instantes.';
+    kbReadyRender();
+  }
+}
+
+// Aviso fixo (não some sozinho) dentro do cartão de envio. Texto puro.
+function kbUploadMsgSet(text, append){
+  const el = document.getElementById('kb-upload-msg');
+  if(!el) return;
+  el.textContent = append && el.textContent ? `${el.textContent}\n\n${text}` : text;
+  el.hidden = !el.textContent;
+}
+
+// Só vale texto em UTF-8. Recusa o que não decodifica, o que traz o caractere de substituição (�) e o
+// sinal clássico de acento já quebrado ("Ã§", "Ã©", "Ã£"…): o agente leria lixo no lugar das letras.
+function kbDecodeUtf8(buf){
+  let text;
+  try{ text = new TextDecoder('utf-8', { fatal:true }).decode(buf); }
+  catch(e){ return { ok:false }; }
+  if(text.indexOf('\uFFFD') !== -1) return { ok:false };
+  if(/[ÃÂ][\u0080-\u00BF\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02DC\u2013\u2014\u2018-\u201E\u2020-\u2022\u2026\u2030\u2039\u203A\u20AC\u2122]/.test(text)) return { ok:false };
+  return { ok:true, text };
 }
 
 // ── Carrega a base de conhecimento do backend (fonte da verdade) ──
@@ -3412,6 +3568,12 @@ async function loadKnowledgeFromServer(){
     const data = await res.json();
     if(seq !== kbSeq) return;
     kbDocs = data.documents.map(d=>({...d, size:new Blob([d.content]).size}));
+    const lim = Number(data.word_limit);
+    kbWordLimit = Number.isFinite(lim) && lim > 0 ? lim : null;
+    kbWordTotal = typeof data.word_count === 'number' ? data.word_count : null;
+    kbReadyKnown = Object.prototype.hasOwnProperty.call(data, 'knowledge_ready_at');
+    kbReadyAt = typeof data.knowledge_ready_at === 'string' && data.knowledge_ready_at ? data.knowledge_ready_at : null;
+    kbReadyMsg = '';
     kbState = 'ready';
     rebuildKnowledge();
     renderDocList();
@@ -3419,6 +3581,8 @@ async function loadKnowledgeFromServer(){
     if(seq !== kbSeq) return;
     console.error('[loadKnowledgeFromServer] erro:', e);
     kbState = 'error';
+    kbReadyFocus = false;
+    kbReadyRender();
     updateKbSummary();
     renderStatusList();
     const list = document.getElementById('doc-list');
@@ -3430,21 +3594,28 @@ async function loadKnowledgeFromServer(){
 
 function processFile(file){
   if(!file) return;
-  const ext = getExt(file.name);
-  const allowed = ['txt','pdf'];
-  if(!allowed.includes(ext)){
-    showToast('⚠ Formato não suportado. Use apenas .txt ou .pdf');
+  if(getExt(file.name) !== 'txt'){
+    showToast('⚠ Formato não suportado. Use apenas .txt');
     return;
   }
-  if(ext === 'txt'){
-    const reader = new FileReader();
-    reader.onload = e => finishAdd(file, e.target.result, 'txt');
-    reader.readAsText(file);
-  } else if(ext === 'pdf'){
-    // Extração de texto real de PDF ainda não implementada (ver backlog) —
-    // por ora só o placeholder é enviado, então o conteúdo não chega ao agente.
-    finishAdd(file, `[Documento PDF: ${file.name}]\nExtração de texto de PDF ainda não implementada — o agente não está lendo este conteúdo de verdade.`, 'pdf');
+  // Sem a lista do servidor não dá para saber se o nome já existe: melhor esperar do que substituir sem avisar.
+  if(kbState !== 'ready'){
+    showToast('⚠ Aguarde a lista de documentos carregar e envie o arquivo de novo.');
+    return;
   }
+  if(kbDocs.some(d => d.name === file.name)){
+    if(!confirm(`Já existe um documento chamado "${file.name}".\n\nEnviar este arquivo SUBSTITUI o anterior: o conteúdo antigo é trocado pelo novo.\n\nDeseja substituir?`)) return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const r = kbDecodeUtf8(e.target.result);
+    if(!r.ok){
+      kbUploadMsgSet(`⚠ O arquivo "${file.name}" não foi enviado: as letras com acento estão quebradas, porque ele não está salvo em UTF-8.\nPara corrigir: abra o arquivo no Bloco de Notas, clique em Arquivo > Salvar como, em "Codificação" escolha UTF-8 e salve. Depois envie de novo.`, true);
+      return;
+    }
+    finishAdd(file, r.text, 'txt');
+  };
+  reader.readAsArrayBuffer(file);
 }
 
 async function finishAdd(file, content, ext){
@@ -3480,12 +3651,22 @@ function rebuildKnowledge(){
   updateKbSummary();
   updateWordCounter();
   renderStatusList();
+  kbReadyRender();
 }
 
 // Logout / troca de tenant: nada da base do login anterior fica na tela.
 function kbReset(){
   kbSeq++;
+  kbReadyGen++;
   kbDocs = [];
+  kbWordLimit = null;
+  kbWordTotal = null;
+  kbReadyAt = null;
+  kbReadyKnown = false;
+  kbReadyHidden = false;
+  kbReadyMsg = '';
+  kbReadyFocus = false;
+  kbUploadMsgSet('');
   kbState = 'loading';
   rebuildKnowledge();
   renderDocList();
@@ -3518,6 +3699,7 @@ function renderDocList(){
         <div style="font-size:11px;color:var(--muted);margin-top:2px">${sizeStr} · ${apuEsc(String(d.ext||'').toUpperCase())} · ${apuEsc(d.word_count)} palavras</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px">
+        <span class="np-tag">${d.active?'Ativo':'Inativo'}</span>
         <div class="toggle ${d.active?'on':''}" title="${d.active?'Ativo — clique para desativar':'Inativo — clique para ativar'}"
           onclick="event.stopPropagation();toggleDoc(${convJsArg(d.id)},this)"></div>
         <button onclick="event.stopPropagation();removeDoc(${convJsArg(d.id)})"
@@ -4213,6 +4395,8 @@ async function loadOwnActivation(){
       editar_nome_negocio: bnOpenFromChecklist,
       abrir_profissionais: () => setTab('profissionais'),
       abrir_base_conhecimento: () => setTab('conhecimento'),
+      // Leva ao botão "Testei meu agente e está pronto" na Base de conhecimento.
+      confirmar_agente_pronto: kbGoToReady,
       abrir_whatsapp: () => setTab('whatsapp'),
       // A escolha da transferência fica no cartão do topo de Configurações.
       abrir_transferencia: () => { setTab('config'); document.getElementById('hc-card')?.scrollIntoView({ block: 'start' }); },
@@ -4476,6 +4660,7 @@ function refreshActivationOverview(){
   if(!isPlatformAdmin) return;
   loadActivationQueue();
   loadActivationAll();
+  refreshNotifications();   // o aviso do sino (clientes com a lista completa) acompanha a fila
 }
 
 // Busca de novo o detalhe mantendo o que está na tela (a entrada nova descarta respostas anteriores).
@@ -10577,6 +10762,18 @@ const NOTIF_SOURCES = [
     pick: d => notifAsArray(d, 'requests'),
   },
   {
+    // Fila de autorização (GET /api/admin/activation/queue): só os clientes com ready === true, isto é,
+    // que cumpriram tudo e só esperam a autorização do proprietário. Um aviso só, com atalho para a fila.
+    id: 'activationReady',
+    icon: 'userCheck', color: '#047857', time: () => 0,
+    kind: 'link',
+    title: 'Clientes aguardando a sua autorização',
+    applies: () => isPlatformAdmin,
+    load: () => apiFetch('/api/admin/activation/queue', { skipAuthGuard: true, quiet: true }),
+    pick: d => notifAsArray(d, 'clients').filter(c => c && c.ready === true && c.status !== 'nao_se_aplica'),
+    count: items => items.length,
+  },
+  {
     // Agendamentos retidos (possível trote): só o administrador. A contagem vem de
     // held_appointments_open no GET /api/handoffs?v=2; sem o campo, a fonte fica vazia.
     id: 'heldAppointments',
@@ -10793,6 +10990,13 @@ function notifLinkRowHtml(source, items){
       <div class="notif-row-actions"><button class="btn btn-accent btn-sm" onclick="goToHeldAppointments()">Ver retidos →</button></div>
     </div>`;
   }
+  if(source.id === 'activationReady'){
+    const n = items.length;
+    return `<div class="notif-row">
+      <div class="notif-row-text">${n} cliente${n===1?'':'s'} da fila ${n===1?'cumpriu tudo e aguarda':'cumpriram tudo e aguardam'} a sua autorização.</div>
+      <div class="notif-row-actions"><button class="btn btn-accent btn-sm" onclick="goToActivationQueue()">Ver fila →</button></div>
+    </div>`;
+  }
   return `<div class="notif-row">
     <div class="notif-row-text">${items.length} pedido${items.length===1?'':'s'} de fechamento comercial aguardando aprovação.</div>
     <div class="notif-row-actions"><button class="btn btn-accent btn-sm" onclick="goToCommercialCloseRequests()">Ver pedidos →</button></div>
@@ -10803,6 +11007,14 @@ function goToHeldAppointments(){
   closeNotifPanel();
   setTab('agendamentos');
   setTimeout(() => { const c = document.getElementById('held-card'); if(c && c.style.display !== 'none') c.scrollIntoView({ behavior:'smooth', block:'start' }); }, 500);
+}
+
+function goToActivationQueue(){
+  closeNotifPanel();
+  setTab('clientes');
+  const d = document.querySelector('#act-queue details');
+  if(d) d.open = true;
+  setTimeout(() => { const c = document.getElementById('act-queue'); if(c && c.style.display !== 'none') c.scrollIntoView({ behavior:'smooth', block:'start' }); }, 300);
 }
 
 function goToCommercialCloseRequests(){
