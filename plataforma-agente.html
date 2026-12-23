@@ -1141,11 +1141,11 @@ label.field-label{display:block}
             </form>
           </div>
 
-          <!-- Custo por profissional adicional -->
+          <!-- Incluir profissional adicional (caminho único; o valor só aparece na confirmação, vindo do servidor) -->
           <div id="upgrade-notice" style="display:none;background:linear-gradient(135deg,var(--accent-l),var(--green-l));border:1px solid var(--border);border-radius:12px;padding:20px 22px">
-            <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:6px">🔒 Adicionar mais profissionais</div>
-            <div style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.5" id="upgrade-notice-text">Carregando informações de custo...</div>
-            <button class="btn btn-accent btn-sm" onclick="showToast('Em breve: upgrade direto pelo painel!')">Adicionar profissional adicional</button>
+            <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:6px">👥 Mais um profissional no plano</div>
+            <div style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.5" id="upgrade-notice-text"></div>
+            <button type="button" class="btn btn-accent btn-sm" id="btn-include-prof" onclick="openIncludeProf()">Incluir profissional adicional</button>
           </div>
         </div>
 
@@ -3010,6 +3010,7 @@ function resetTenantState(){
   colabActiveCount = null;
   franchiseRequestPending = false;
   franchiseReqBusy = false;
+  inclClose();
   priceReset();
   platformClients = [];
   clientBillingCache = {};
@@ -6061,7 +6062,12 @@ async function loadProfessionalsFromServer(){
     colabActiveCount = typeof data.colaborador_count === 'number' ? data.colaborador_count : null;
     priceApplyServer(data);
     profLoadOk = true;
+    // A conferência do pedido de franquia vem ANTES de desenhar: a caixa "Incluir profissional adicional" (renderUpgradeBox,
+    // chamada por renderProfList) e o aviso de limite do formulário leem franchiseRequestPending.
+    await reconcileFranchisePending();
     renderProfList();
+    const addCard = document.getElementById('add-prof-card');
+    if(addCard && addCard.style.display === 'block') updateAddProfGate(false);   // formulário aberto: o aviso de limite reflete o estado novo
   }catch(e){
     profLoadOk = false;
     console.error('[loadProfessionalsFromServer] erro:', e);
@@ -6070,7 +6076,8 @@ async function loadProfessionalsFromServer(){
   }
   // aguardado: quem chama loadProfessionalsFromServer() (ex: refreshProfessionalsView)
   // precisa que franchiseRequestPending já esteja reconciliado antes de re-renderizar.
-  await reconcileFranchisePending();
+  // Na carga que deu certo a conferência já rodou acima; aqui só no caminho de erro.
+  if(!profLoadOk) await reconcileFranchisePending();
 }
 
 // Reconcilia o flag de "pedido de franquia em análise" com o servidor: o backend
@@ -6137,7 +6144,7 @@ function renderProfList(){
 
   const notice = document.getElementById('upgrade-notice');
   if(notice) notice.style.display = isAdmin && profissionais.length>=1 ? 'block' : 'none';
-  if(isAdmin && profissionais.length>=1) loadAdditionalProfPricing();
+  renderUpgradeBox();
 }
 
 // Volta o painel de detalhe ao estado inicial (nenhum profissional selecionado).
@@ -7421,9 +7428,9 @@ async function priceSaveClinic(){
 }
 
 // ── PEDIDOS DE MUDANÇA DE FRANQUIA (cliente → plataforma) ──
-// Dois pontos de entrada: "Solicitar aumento" no alerta de limite atingido e
-// "Desativar e reduzir franquia" no card do profissional. Ambos só fazem o POST
-// e mostram o erro do backend — nenhuma regra (agenda futura, pedido pendente)
+// Aumento: caminho único "Incluir profissional adicional" (openIncludeProf, mais abaixo), na caixa da aba e no
+// alerta de limite atingido. Redução: "Desativar e reduzir franquia" no card do profissional. Só fazem o POST
+// e mostram o erro do backend — nenhuma regra (agenda futura, pedido pendente, limite de aprovação na hora)
 // é replicada aqui. `franchiseRequestPending` bloqueia os dois enquanto houver
 // pedido em análise (o backend só aceita 1 pendente por cliente).
 let franchiseRequestPending = false;
@@ -7446,30 +7453,6 @@ async function submitFranchiseRequest(payload, successMsg){
     console.error('[submitFranchiseRequest] erro:', e);
     showToast('⚠ Não foi possível conectar ao servidor.');
     return false;
-  }
-}
-
-async function requestFranchiseIncrease(){
-  if(franchiseReqBusy) return;
-  if(profContractedLimit == null){
-    showToast('⚠ Não foi possível identificar seu limite atual. Recarregue a página.', 6000);
-    return;
-  }
-  const target = profContractedLimit + 1;
-  const btn = document.getElementById('btn-request-increase');
-  franchiseReqBusy = true;
-  if(btn){ btn.disabled = true; btn.textContent = 'Enviando...'; }
-  const ok = await submitFranchiseRequest(
-    { request_type:'aumento', requested_contracted: target },
-    `✓ Pedido de aumento enviado (${profContractedLimit} → ${target}). Você será avisado quando for decidido.`
-  );
-  franchiseReqBusy = false;
-  const btn2 = document.getElementById('btn-request-increase');
-  if(ok){
-    if(btn2){ btn2.disabled = true; btn2.textContent = '✓ Pedido enviado — aguardando análise'; }
-  }else if(btn2){
-    btn2.disabled = false;
-    btn2.textContent = `Solicitar aumento (${profContractedLimit} → ${target})`;
   }
 }
 
@@ -7545,12 +7528,11 @@ function updateAddProfGate(focusName){
   } else {
     limitReached = profContractedLimit != null && profActiveCount != null && profActiveCount >= profContractedLimit;
     if(limitReached && limitAlert){
-      const target = profContractedLimit + 1;
       limitAlert.innerHTML = franchiseRequestPending
         ? `<div>Limite de profissionais contratados atingido (${profActiveCount} de ${profContractedLimit}).</div>
            <div style="margin-top:10px;color:var(--muted)">Já há um pedido de mudança do limite de profissionais contratados em análise — você será avisado quando for decidido.</div>`
-        : `<div style="margin-bottom:12px">Limite de profissionais contratados atingido (${profActiveCount} de ${profContractedLimit}). Para adicionar outro, solicite o aumento do limite de profissionais contratados.</div>
-           <button type="button" class="btn btn-accent btn-sm" id="btn-request-increase" onclick="requestFranchiseIncrease()">Solicitar aumento (${profContractedLimit} → ${target})</button>`;
+        : `<div style="margin-bottom:12px">Limite de profissionais contratados atingido (${profActiveCount} de ${profContractedLimit}). Para cadastrar outro, inclua um profissional adicional.</div>
+           <button type="button" class="btn btn-accent btn-sm" onclick="openIncludeProf()">Incluir profissional adicional</button>`;
     }
   }
 
@@ -7718,32 +7700,202 @@ async function submitAddProf(e){
   }
 }
 
-// ── CUSTO POR PROFISSIONAL ADICIONAL (GET /api/settings/pricing, só admin de cliente) ──
-async function loadAdditionalProfPricing(){
+// ── INCLUIR PROFISSIONAL ADICIONAL (caminho único; plano deste cliente em GET /api/settings/pricing, só admin) ──
+// Nada de valor fixo no código: valor, mensagens do plano, próximo total e "na hora ou aprovação" vêm do servidor.
+// Se os dados não carregarem, a caixa diz isso e deixa tentar de novo — nunca mostra valor inventado.
+let inclOverlay = null;
+let inclState = null;      // { phase: 'loading'|'error'|'confirm'|'sending'|'pending'|'sent', plan?, error? }
+let inclPrevFocus = null;
+let inclLoadSeq = 0;
+
+function profHasFreeSlot(){
+  return profContractedLimit != null && profActiveCount != null && profActiveCount < profContractedLimit;
+}
+
+// Texto e botão da caixa da aba Profissionais, pelo estado já carregado (sem nova consulta).
+function renderUpgradeBox(){
   const textEl = document.getElementById('upgrade-notice-text');
-  if(!textEl) return;
+  const btn = document.getElementById('btn-include-prof');
+  if(!textEl || !btn) return;
+  btn.disabled = false;
+  btn.textContent = 'Incluir profissional adicional';
+  if(profHasFreeSlot()){
+    const n = profContractedLimit - profActiveCount;
+    textEl.textContent = `Você ainda tem ${n} vaga${n === 1 ? '' : 's'} contratada${n === 1 ? '' : 's'} livre${n === 1 ? '' : 's'}. Clique para cadastrar o novo profissional.`;
+  }else if(franchiseRequestPending){
+    textEl.textContent = 'Já há um pedido de mudança no número de profissionais em análise. Você será avisado quando for decidido.';
+    btn.disabled = true;
+    btn.textContent = 'Pedido em análise';
+  }else{
+    textEl.textContent = 'Todas as vagas contratadas estão ocupadas. Inclua um profissional adicional: você vê o valor antes de confirmar.';
+  }
+}
+
+function inclParsePlan(d){
+  if(!d || typeof d !== 'object') return null;
+  const price = d.client_additional_professional_price;
+  const msgs = d.client_monthly_messages;
+  if(typeof price !== 'number' || !isFinite(price) || price < 0) return null;
+  if(typeof msgs !== 'number' || !isFinite(msgs) || msgs < 0) return null;
+  if(!Number.isInteger(d.next_increase_to) || typeof d.next_increase_immediate !== 'boolean') return null;
+  return {
+    price,
+    free: typeof d.additional_professional_is_free === 'boolean' ? d.additional_professional_is_free : price === 0,
+    msgs,
+    to: d.next_increase_to,
+    immediate: d.next_increase_immediate
+  };
+}
+
+// Único ponto de entrada: caixa da aba e alerta de limite atingido do formulário.
+function openIncludeProf(){
+  if(currentUser?.role !== 'admin'){ showToast('⚠ Apenas administradores podem incluir profissionais'); return; }
+  if(profHasFreeSlot()){
+    showAddProfForm();
+    const card = document.getElementById('add-prof-card');
+    if(card && card.scrollIntoView) card.scrollIntoView({ behavior:'smooth', block:'start' });
+    return;
+  }
+  if(inclOverlay) return;
+  inclPrevFocus = document.activeElement;
+  inclOverlay = document.createElement('div');
+  inclOverlay.setAttribute('style', 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px');
+  inclOverlay.addEventListener('click', e => { if(e.target === inclOverlay) inclClose(); });
+  document.addEventListener('keydown', inclKey, true);
+  document.body.appendChild(inclOverlay);
+  if(franchiseRequestPending){ inclState = { phase:'pending' }; inclRender(); }
+  else inclLoadPlan();
+}
+
+function inclKey(e){
+  if(!inclOverlay) return;
+  if(e.key === 'Escape'){ e.preventDefault(); inclClose(); return; }
+  if(e.key !== 'Tab') return;
+  const items = Array.from(inclOverlay.querySelectorAll('button:not([disabled])'));
+  if(!items.length){ e.preventDefault(); return; }
+  const first = items[0], last = items[items.length - 1];
+  if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+  else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+  else if(!inclOverlay.contains(document.activeElement)){ e.preventDefault(); first.focus(); }
+}
+
+function inclClose(){
+  if(franchiseReqBusy && inclState && inclState.phase === 'sending') return;   // enviando: espere a resposta
+  inclLoadSeq++;
+  document.removeEventListener('keydown', inclKey, true);
+  if(inclOverlay){ inclOverlay.remove(); inclOverlay = null; }
+  inclState = null;
+  try{ if(inclPrevFocus && inclPrevFocus.isConnected && inclPrevFocus.focus) inclPrevFocus.focus(); }catch(e){}
+  inclPrevFocus = null;
+}
+
+async function inclLoadPlan(){
+  const seq = ++inclLoadSeq;
+  inclState = { phase:'loading' };
+  inclRender();
+  let plan = null;
   try{
     const res = await apiFetch('/api/settings/pricing');
-    if(!res.ok){
-      textEl.textContent = 'Fale com o suporte para adicionar profissionais adicionais.';
-      return;
-    }
-    const data = await res.json();
-    // Preço que ESTE cliente paga (client_additional_professional_price); o campo antigo é o geral.
-    const price = typeof data.client_additional_professional_price === 'number'
-      ? data.client_additional_professional_price
-      : data.additional_professional_price;
-    if(data.additional_professional_is_free === true || price === 0){
-      textEl.textContent = 'Profissionais adicionais não têm custo adicional na mensalidade. Fale com o suporte para adicionar.';
-    }else if(typeof price === 'number'){
-      const formatted = price.toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
-      textEl.textContent = `Profissionais adicionais têm custo de ${formatted}/mês. Fale com o suporte para adicionar.`;
-    }else{
-      textEl.textContent = 'Fale com o suporte para adicionar profissionais adicionais.';
-    }
+    if(res.ok) plan = inclParsePlan(await res.json().catch(() => null));
   }catch(e){
-    console.error('[loadAdditionalProfPricing] erro:', e);
-    textEl.textContent = 'Fale com o suporte para adicionar profissionais adicionais.';
+    console.error('[inclLoadPlan] erro:', e);
+  }
+  if(seq !== inclLoadSeq || !inclOverlay) return;   // fechou ou recarregou enquanto esperava
+  inclState = plan ? { phase:'confirm', plan } : { phase:'error' };
+  inclRender();
+}
+
+function inclRender(){
+  if(!inclOverlay || !inclState) return;
+  const st = inclState;
+  const btnStyle = 'min-height:44px';
+  let body = '';
+  let buttons = '';
+  if(st.phase === 'loading'){
+    body = '<div style="font-size:13px;color:var(--muted);line-height:1.5">Carregando os dados do seu plano…</div>';
+    buttons = `<button type="button" class="btn btn-ghost" style="${btnStyle}" onclick="inclClose()">Cancelar</button>`;
+  }else if(st.phase === 'error'){
+    body = '<div style="font-size:13px;color:var(--ink);line-height:1.5">⚠ Não foi possível carregar os dados do seu plano. Tente de novo.</div>';
+    buttons = `<button type="button" class="btn btn-ghost" style="${btnStyle}" onclick="inclClose()">Cancelar</button>
+      <button type="button" class="btn btn-accent" style="${btnStyle}" onclick="inclLoadPlan()">Tentar de novo</button>`;
+  }else if(st.phase === 'pending'){
+    body = '<div style="font-size:13px;color:var(--ink);line-height:1.5">Já há um pedido de mudança no número de profissionais em análise. Você será avisado quando for decidido. Não é possível pedir de novo antes disso.</div>';
+    buttons = `<button type="button" class="btn btn-accent" style="${btnStyle}" onclick="inclClose()">Entendi</button>`;
+  }else if(st.phase === 'sent'){
+    body = '<div style="font-size:13px;color:var(--ink);line-height:1.5">✓ Pedido enviado para aprovação. Você será avisado quando for decidido.</div>';
+    buttons = `<button type="button" class="btn btn-accent" style="${btnStyle}" onclick="inclClose()">Entendi</button>`;
+  }else{
+    const pl = st.plan;
+    const valor = pl.free ? 'Valor: sem custo' : `Valor: ${pl.price.toLocaleString('pt-BR', { style:'currency', currency:'BRL' })} por mês`;
+    const sending = st.phase === 'sending';
+    body = `<div style="font-size:18px;font-weight:700;color:var(--ink);background:var(--accent-l);border:1px solid var(--border);border-radius:10px;padding:12px 14px">${apuEsc(valor)}</div>
+      <div style="font-size:13px;color:var(--ink);line-height:1.5">O seu plano tem ${apuEsc(pl.msgs.toLocaleString('pt-BR'))} mensagens por mês, compartilhadas por todos os profissionais.</div>
+      ${pl.free ? '' : '<div style="font-size:13px;color:var(--ink);line-height:1.5">No mês atual, o valor é proporcional aos dias restantes.</div>'}
+      ${pl.immediate ? '' : '<div style="font-size:13px;color:var(--ink);line-height:1.5"><strong>Atenção:</strong> a inclusão depende de aprovação da nossa equipe.</div>'}
+      ${st.error ? `<div role="alert" style="font-size:13px;color:var(--red);line-height:1.5">⚠ ${apuEsc(st.error)}</div>` : ''}`;
+    buttons = `<button type="button" class="btn btn-ghost" style="${btnStyle}" onclick="inclClose()" ${sending ? 'disabled' : ''}>Cancelar</button>
+      <button type="button" class="btn btn-accent" style="${btnStyle}" onclick="inclConfirm()" ${sending ? 'disabled aria-busy="true"' : ''}>${sending ? 'Enviando…' : (pl.immediate ? 'Confirmar inclusão' : 'Enviar para aprovação')}</button>`;
+  }
+  inclOverlay.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="incl-title" style="background:var(--card);border-radius:12px;padding:20px;max-width:440px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:12px">
+    <div id="incl-title" style="font-size:16px;font-weight:700;color:var(--ink)">Incluir profissional adicional</div>
+    <div aria-live="polite" style="display:flex;flex-direction:column;gap:12px">${body}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${buttons}</div></div>`;
+  const target = inclOverlay.querySelector('button:not([disabled]):last-of-type') || inclOverlay.querySelector('button');
+  if(target && !inclOverlay.contains(document.activeElement)) target.focus();
+}
+
+// Confirma: POST /api/franchise/requests (aumento). auto_approved verdadeiro = vaga criada na hora; falso = pedido em análise.
+async function inclConfirm(){
+  if(franchiseReqBusy || !inclState || inclState.phase !== 'confirm') return;
+  const plan = inclState.plan;
+  franchiseReqBusy = true;
+  inclState = { phase:'sending', plan };
+  inclRender();
+  let outcome = null, errMsg = '';
+  try{
+    const res = await apiFetch('/api/franchise/requests', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ request_type:'aumento', requested_contracted: plan.to })
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok) errMsg = data.error || 'Não foi possível registrar o pedido.';
+    else outcome = data.auto_approved === true ? 'approved' : 'sent';
+  }catch(e){
+    console.error('[inclConfirm] erro:', e);
+    errMsg = 'Não foi possível conectar ao servidor.';
+  }
+  if(!outcome){
+    // Falhou: confere o servidor ANTES de decidir o que a janela mostra (ex.: já havia pedido pendente). A janela
+    // segue em "Enviando…" (botões travados) durante a conferência; com pedido pendente vira "em análise", sem
+    // deixar o botão de confirmar ativo; sem pedido pendente, volta a confirmar com a mensagem de erro.
+    await reconcileFranchisePending();
+    franchiseReqBusy = false;
+    if(inclOverlay){
+      inclState = franchiseRequestPending ? { phase:'pending' } : { phase:'confirm', plan, error: errMsg };
+      inclRender();
+    }
+    renderUpgradeBox();
+    const failCard = document.getElementById('add-prof-card');
+    if(failCard && failCard.style.display === 'block') updateAddProfGate(false);
+    return;
+  }
+  franchiseReqBusy = false;
+  if(outcome === 'sent') franchiseRequestPending = true;
+  if(outcome === 'sent' && inclOverlay){ inclState = { phase:'sent' }; inclRender(); }
+  await loadProfessionalsFromServer();   // atualiza limites, contagem e o estado do pedido
+  const card = document.getElementById('add-prof-card');
+  if(card && card.style.display === 'block') updateAddProfGate(false);
+  if(outcome === 'approved'){
+    inclClose();
+    if(profLoadOk && profHasFreeSlot()){
+      showToast('✓ Profissional adicional incluído. Cadastre agora o novo profissional.', 6000);
+      showAddProfForm();
+      const c2 = document.getElementById('add-prof-card');
+      if(c2 && c2.scrollIntoView) c2.scrollIntoView({ behavior:'smooth', block:'start' });
+    }else{
+      showToast('✓ Profissional adicional incluído. Atualize a página para cadastrar o novo profissional.', 7000);
+    }
   }
 }
 
@@ -10745,6 +10897,18 @@ const NOTIF_SOURCES = [
     pick: d => notifAsArray(d, 'requests'),
   },
   {
+    // Aumentos de profissionais aprovados na hora (só aviso, nada a decidir): GET .../franchise-requests/auto-notices.
+    id: 'autoFranchise',
+    icon: 'users', color: '#5B21B6', time: it => it.resolved_at,
+    kind: 'seen',
+    title: 'Aumentos de profissionais aprovados na hora',
+    applies: () => isPlatformAdmin,
+    load: () => apiFetch('/api/admin/franchise-requests/auto-notices', { skipAuthGuard: true, quiet: true }),
+    pick: d => notifAsArray(d, 'notices'),
+    markAll: () => apiFetch('/api/admin/franchise-requests/auto-notices/seen', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ all: true }) }),
+    markOne: id => apiFetch('/api/admin/franchise-requests/auto-notices/seen', { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ids: [id] }) }),
+  },
+  {
     id: 'clientFranchise',
     icon: 'userCheck', color: '#4338CA', time: it => it.resolved_at || it.requested_at,
     kind: 'seen',
@@ -11004,6 +11168,12 @@ function notifRowHtml(source, it){
     return `<div class="notif-row">
       <div class="notif-row-text">Seu pedido para ${fmtFranchiseChange(it)} foi <strong style="color:${ok?'var(--green)':'var(--red)'}">${ok?'aprovado':'rejeitado'}</strong>.</div>
       <div class="notif-row-actions"><span class="notif-row-time">${notifFmtDate(it.resolved_at || it.requested_at)}</span><button class="notif-dismiss" onclick="markOneSeen('clientFranchise',${convJsArg(it.id)})">Marcar visto</button></div>
+    </div>`;
+  }
+  if(source.id === 'autoFranchise'){
+    return `<div class="notif-row">
+      <div class="notif-row-text">${apuEsc(it.text || 'Um cliente aumentou o número de profissionais (aprovado automaticamente).')}</div>
+      <div class="notif-row-actions"><span class="notif-row-time">${notifFmtDate(it.resolved_at)}</span><button class="notif-dismiss" onclick="markOneSeen('autoFranchise',${convJsArg(it.id)})">Marcar visto</button></div>
     </div>`;
   }
   if(source.id === 'handoffs') return handoffRowHtml(it);
