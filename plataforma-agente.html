@@ -873,7 +873,7 @@ label.field-label{display:block}
       <div id="wa-visao-offline" class="apu-banner wa-banner-bad" role="alert" style="display:none"></div>
       <!-- Escolha da transferência pendente (só Administrador, enquanto handoff_mode_pending) -->
       <div id="hc-pending-banner" class="hc-alert" role="alert" hidden>
-        <span class="hc-alert-text">Escolha como sua empresa trata a transferência para atendimento humano. Sem essa escolha, o agente atende normalmente, mas não oferece transferência para atendimento humano.</span>
+        <span class="hc-alert-text">Escolha como a sua empresa quer tratar a transferência do atendimento para a sua equipe. Sem essa escolha, o agente atende normalmente, mas não oferece transferência para a sua equipe.</span>
         <button type="button" class="btn btn-accent btn-sm" onclick="handoffGoChoose()">Escolher agora</button>
       </div>
       <!-- Aviso de recarga do chip (só Administrador, só com connection.recharge.due === true) -->
@@ -1165,10 +1165,10 @@ label.field-label{display:block}
       <!-- Como a clínica atende uma transferência (só Administrador) -->
       <div class="card hc-card admin-only" id="hc-card" style="margin-bottom:16px">
         <div class="cfg-section">
-          <div class="cfg-title">📞 Como sua empresa trata a transferência para atendimento humano?</div>
-          <div class="hc-pending-note" id="hc-pending-note" hidden>Falta escolher. Sem essa escolha, o agente atende normalmente, mas não oferece transferência para atendimento humano.</div>
+          <div class="cfg-title">📞 Como a sua empresa quer tratar a transferência do atendimento para a sua equipe?</div>
+          <div class="hc-pending-note" id="hc-pending-note" hidden>Falta escolher. Sem essa escolha, o agente atende normalmente, mas não oferece transferência para a sua equipe.</div>
           <div class="hc-opt" id="hc-opt-clinica_liga">
-            <label class="hc-opt-label"><input type="radio" name="hc-mode" value="clinica_liga" onchange="handoffChoicePick(this.value)"><span><b>A empresa liga para o cliente</b><span class="hc-opt-sub">O agente avisa a equipe aqui no painel e a empresa liga para o cliente em poucos minutos.</span></span></label>
+            <label class="hc-opt-label"><input type="radio" name="hc-mode" value="clinica_liga" onchange="handoffChoicePick(this.value)"><span><b>A empresa liga para o cliente</b><span class="hc-opt-sub">O agente avisa a equipe aqui no painel e informa ao cliente de qual número a empresa vai ligar.</span></span></label>
             <div class="hc-fields" id="hc-fields-clinica_liga" hidden>
               <div class="field-group">
                 <label class="field-label" for="hc-handoff-phone">Celular da empresa para ligar ao cliente (obrigatório)</label>
@@ -1194,7 +1194,7 @@ label.field-label{display:block}
             </div>
           </div>
           <div class="hc-opt" id="hc-opt-sem_transferencia">
-            <label class="hc-opt-label"><input type="radio" name="hc-mode" value="sem_transferencia" onchange="handoffChoicePick(this.value)"><span><b>A empresa não oferece transferência</b><span class="hc-opt-sub">O agente avisa ao cliente que não consegue transferir para atendimento humano e continua atendendo.</span></span></label>
+            <label class="hc-opt-label"><input type="radio" name="hc-mode" value="sem_transferencia" onchange="handoffChoicePick(this.value)"><span><b>A empresa não oferece transferência</b><span class="hc-opt-sub">O agente avisa ao cliente que não consegue transferir para a equipe e continua atendendo.</span></span></label>
           </div>
           <div class="hc-err" id="hc-err-handoff_mode" hidden></div>
           <div class="hc-err" id="hc-err-geral" hidden></div>
@@ -1220,7 +1220,7 @@ label.field-label{display:block}
               <button type="button" class="btn btn-accent p3-btn" id="bn-save" onclick="bnSave()">Salvar nome</button>
             </div>
             <div class="p3-msg" id="bn-msg" role="alert" hidden></div>
-            <div class="p3-note">Atenção: a troca muda como o agente se apresenta aos clientes (“Olá! Aqui é a …, do/da nome da empresa”). Depois do primeiro preenchimento, o nome pode ser trocado até 3 vezes no total, e não dá para desfazer.</div>
+            <div class="p3-note">Atenção: a troca muda como o agente se apresenta aos clientes (sem nome de agente: “Olá! Aqui é o atendimento da/do nome da empresa.”; com nome de agente: “Olá! Aqui é nome do agente, do atendimento da/do nome da empresa.”). Depois do primeiro preenchimento, o nome pode ser trocado até 3 vezes no total, e não dá para desfazer.</div>
           </div>
         </div>
       </div>
@@ -1259,9 +1259,9 @@ label.field-label{display:block}
             <div class="cfg-section">
               <div class="cfg-title">👋 Mensagem de transferência</div>
               <div class="field-group">
-                <label class="field-label" for="cfg-transfer">Mensagem ao transferir para atendimento humano</label>
+                <label class="field-label" for="cfg-transfer">Mensagem ao transferir o atendimento para a equipe</label>
                 <textarea class="field" id="cfg-transfer" style="min-height:55px" aria-describedby="cfg-transfer-help cfg-transfer-note">Certo! Já registrei seu pedido para a nossa equipe, que vai dar continuidade a esta conversa. 👋</textarea>
-                <div class="field-hint">Enviada ao cliente quando ele pede atendimento humano.</div>
+                <div class="field-hint">Enviada ao cliente quando ele pede para falar com a equipe.</div>
                 <div class="field-hint" id="cfg-transfer-help">O agente usa este texto como base e pode dizer com outras palavras. Na opção “A empresa liga para o cliente”, ele também acrescenta o número de onde a equipe vai ligar.</div>
                 <div class="field-hint" id="cfg-transfer-note" hidden>Este texto só vale na opção em que a empresa liga para o cliente. Na opção escolhida acima ele não é usado.</div>
               </div>
@@ -7353,13 +7353,13 @@ function priceCardHtml(){
   const cOn = mode === 'clinica';
   const cDraft = cOn ? priceDraft.clinic : undefined;     // campo desabilitado mostra sempre o valor guardado
   const cVal = cDraft !== undefined ? cDraft : priceInputStr(st.clinic);
-  const cDirty = cOn && cDraft !== undefined && cDraft !== priceInputStr(st.clinic);
   h += `<div class="pc-block${cOn ? '' : ' off'}" style="margin-top:14px">
     <label class="pc-label" for="pc-clinic">Valor único da empresa<span class="pc-tag">${cOn ? '✔ Pode editar agora' : '🔒 Desabilitado'}</span></label>
     <div class="pc-row">
       <input id="pc-clinic" class="pc-input" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 350,00" value="${apuEsc(cVal)}"${cOn && !priceBusy ? '' : ' disabled'} oninput="priceClinicInput(this.value)">
-      ${cOn ? `<button type="button" id="pc-clinic-save" class="btn btn-accent pc-btn" onclick="priceSaveClinic()"${dis}${cDirty ? '' : ' style="display:none"'}>${priceBusy ? 'Salvando…' : 'Salvar valor'}</button>` : ''}
+      ${cOn ? `<button type="button" id="pc-clinic-save" class="btn btn-accent pc-btn" onclick="priceSaveClinic()"${dis}>${priceBusy ? 'Salvando…' : 'Salvar valor'}</button>` : ''}
     </div>
+    ${cOn ? `<div class="pc-guard" id="pc-clinic-state" role="status" style="font-weight:600;color:var(--ink)">${apuEsc(priceClinicStateText(cVal))}</div>` : ''}
     ${cOn ? `<div class="pc-prev" id="pc-prev-clinic">${apuEsc(priceClinicPrev(cVal))}</div>`
           : `<div class="pc-guard">${st.clinic !== null ? 'Guardado, não está valendo agora.' : 'Nenhum valor guardado.'} Para editar, troque o modo para “${apuEsc(PRICE_MODES.clinica.label)}”.</div>`}
     ${priceMsgHtml('clinica')}
@@ -7431,12 +7431,17 @@ function priceClinicPrev(raw){
   if(raw !== priceInputStr(st.clinic)) return pricePreview(raw);
   return st.clinic !== null ? `Vale agora para todos: ${priceShow(st.clinic)}` : 'Sem valor: digite o valor e salve.';
 }
+// Situação em texto ao lado do botão "Salvar valor" (sempre visível): o estado nunca depende só da cor.
+function priceClinicStateText(raw){
+  const st = priceState;
+  if(raw !== priceInputStr(st.clinic)) return '⚠ Alteração ainda não salva. Toque em “Salvar valor”.';
+  return st.clinic !== null ? '✓ Valor salvo' : 'Nenhum valor salvo ainda.';
+}
 function priceClinicInput(v){
   priceDraft.clinic = v;
   if(!priceState) return;
   priceSetPrev('pc-prev-clinic', priceClinicPrev(v));
-  const b = document.getElementById('pc-clinic-save');
-  if(b) b.style.display = v !== priceInputStr(priceState.clinic) ? '' : 'none';
+  priceSetPrev('pc-clinic-state', priceClinicStateText(v));
 }
 // Digitação no valor de um profissional dentro do seletor de modo: atualiza só o texto de apoio, o contador
 // ("Faltam N de M valores") e o botão, sem redesenhar o cartão (não perde foco nem cursor).
@@ -11759,7 +11764,7 @@ function handoffBannerInfoRowHtml(h){
     ? ` · ${apuEsc(h.customer_phone)}` : '';
   const motivo = handoffReasonShort(h);
   return `<div class="ho-row">
-    <span class="ho-main">🔴 <b>${apuEsc(nome || 'Um cliente')}</b> pediu atendimento humano: o telefone da empresa já foi informado ao cliente${tel}${motivo ? `<span class="ho-reason">Motivo: ${apuEsc(motivo)}</span>` : ''}</span>
+    <span class="ho-main">🔴 <b>${apuEsc(nome || 'Um cliente')}</b> pediu para falar com a equipe: o telefone da empresa já foi informado ao cliente${tel}${motivo ? `<span class="ho-reason">Motivo: ${apuEsc(motivo)}</span>` : ''}</span>
     <span class="ho-actions">
       <button type="button" class="ho-btn ho-btn-main" ${busy ? 'disabled' : ''} onclick="ackHandoffInfo(${convJsArg(h.id)})">${busy ? busyLbl('Marcando…') : 'Marcar como visto'}</button>
     </span>
@@ -11774,7 +11779,7 @@ function handoffBannerRowHtml(h){
     ? ` · ${apuEsc(h.customer_phone)}` : '';
   const dl = handoffDeadlineText(h);
   return `<div class="ho-row">
-    <span class="ho-main">🔴 <b>${apuEsc(h.customer_name || 'Cliente')}</b> pediu transferência para atendimento humano${tel}${motivo ? `<span class="ho-reason">Motivo: ${apuEsc(motivo)}</span>` : ''}${handoffIsTeste(h) ? `<span class="ho-reason">${HANDOFF_TESTE_NOTA}</span>` : ''}</span>
+    <span class="ho-main">🔴 <b>${apuEsc(h.customer_name || 'Cliente')}</b> pediu para falar com a equipe${tel}${motivo ? `<span class="ho-reason">Motivo: ${apuEsc(motivo)}</span>` : ''}${handoffIsTeste(h) ? `<span class="ho-reason">${HANDOFF_TESTE_NOTA}</span>` : ''}</span>
     <span class="ho-deadline" data-deadline="${apuEsc(h.deadline_at || '')}"${dl ? '' : ' hidden'}>${apuEsc(dl)}</span>
     <span class="ho-actions">
       <button type="button" class="ho-btn ho-btn-main" ${busy ? 'disabled' : ''} onclick="claimHandoff(${convJsArg(h.id)})">${busy ? busyLbl('Assumindo…') : 'Vou atender'}</button>
@@ -12789,7 +12794,7 @@ function handoffInfoRowHtml(it){
   const visto = handoffCanAssume()
     ? `<button class="btn btn-accent btn-sm" ${busy ? 'disabled' : ''} onclick="ackHandoffInfo(${convJsArg(it.id)})">${busy ? busyLbl('Marcando…') : 'Marcar como visto'}</button>` : '';
   return `<div class="notif-row" data-ho-id="${apuEsc(it.id)}">
-      <div class="notif-row-text"><span class="muted">${apuEsc(it.customer_name || 'Cliente')}</span> pediu atendimento humano. O telefone da empresa já foi informado ao cliente.<br>${apuEsc(formatApptPhone(it.customer_phone) || 'sem telefone')}${canal}</div>
+      <div class="notif-row-text"><span class="muted">${apuEsc(it.customer_name || 'Cliente')}</span> pediu para falar com a equipe. O telefone da empresa já foi informado ao cliente.<br>${apuEsc(formatApptPhone(it.customer_phone) || 'sem telefone')}${canal}</div>
       ${motivo}
       <div class="notif-row-actions" style="flex-wrap:wrap">${visto}<button type="button" class="btn btn-ghost btn-sm" onclick="cvOpenHandoff(${convJsArg(it.id)})">Abrir conversa</button></div>
       <div class="notif-row-actions"><span class="notif-row-time">${notifFmtDate(it.requested_at)}</span></div>
@@ -12825,7 +12830,7 @@ function handoffRowHtml(it){
   const abrir = `<button type="button" class="btn btn-ghost btn-sm" onclick="cvOpenHandoff(${convJsArg(it.id)})">Abrir conversa</button>`;
   const novoSem = sem && !it.ciencia_em;
   return `<div class="notif-row" data-ho-id="${apuEsc(it.id)}"${novoSem ? ' style="border-left:4px solid var(--red);background:var(--red-l)"' : ''}>
-      <div class="notif-row-text"><span class="muted">${apuEsc(it.customer_name || 'Cliente')}</span> pediu transferência para atendimento humano.<br>${apuEsc(formatApptPhone(it.customer_phone) || 'sem telefone')}${canal}</div>
+      <div class="notif-row-text"><span class="muted">${apuEsc(it.customer_name || 'Cliente')}</span> pediu para falar com a equipe.<br>${apuEsc(formatApptPhone(it.customer_phone) || 'sem telefone')}${canal}</div>
       ${semBloco}
       ${motivo}
       ${handoffIsTeste(it) ? `<div class="notif-row-text muted">${HANDOFF_TESTE_NOTA}</div>` : ''}
