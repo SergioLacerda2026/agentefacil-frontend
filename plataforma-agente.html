@@ -179,7 +179,7 @@ button.st-btn{cursor:pointer}
 .hc-err{font-size:12px;color:var(--red);margin-top:4px}
 .hc-err[hidden]{display:none}
 .hc-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-/* Cartão "Valor da consulta" (aba Profissionais, só administrador) */
+/* Quadro "Valor da consulta" (aba Configurações, só administrador) */
 .pc-status{font-size:14px;font-weight:700;color:var(--ink);margin-bottom:10px}
 .pc-note{border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.45;margin-bottom:12px;background:var(--bg);color:var(--ink);border:1px solid var(--border)}
 .pc-note.warn{background:var(--amber-l);color:#92400E;border:2px solid var(--amber);font-weight:600}
@@ -791,14 +791,15 @@ label.field-label{display:block}
   <nav class="sb-nav">
     <div class="nav-section">Painel</div>
     <div class="nav-item active" data-view="visao" tabindex="0" role="button" aria-label="Visão geral" onclick="setTab('visao',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-visao"/></svg></span><span>Visão geral</span></div>
-    <div class="nav-item" data-view="conversas" tabindex="0" role="button" aria-label="Conversas" onclick="setTab('conversas',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-conversas"/></svg></span><span>Conversas</span></div>
     <div class="nav-section">Agente</div>
     <div class="nav-item" data-view="conhecimento" tabindex="0" role="button" aria-label="Base de conhecimento" onclick="setTab('conhecimento',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-conhecimento"/></svg></span><span>Base de conhecimento</span></div>
-    <div class="nav-item" data-view="profissionais" tabindex="0" role="button" aria-label="Profissionais" onclick="setTab('profissionais',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-profissionais"/></svg></span><span>Profissionais</span></div>
     <div class="nav-item" data-view="config" tabindex="0" role="button" aria-label="Configurações" onclick="setTab('config',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-config"/></svg></span><span>Configurações</span></div>
+    <div class="nav-item" data-view="profissionais" tabindex="0" role="button" aria-label="Profissionais" onclick="setTab('profissionais',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-profissionais"/></svg></span><span>Profissionais</span></div>
+    <div class="nav-item" data-view="testar" tabindex="0" role="button" aria-label="Testar agente" aria-describedby="nav-badge-testar" onclick="setTab('testar',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-testar"/></svg></span><span>Testar agente</span><span class="nav-badge green" id="nav-badge-testar">NOVO</span></div>
     <div class="nav-item" data-view="whatsapp" tabindex="0" role="button" aria-label="WhatsApp" onclick="setTab('whatsapp',this)"><span class="nav-ic"><svg class="ic-ph" aria-hidden="true"><use href="#ic-whatsapp"/></svg></span><span>WhatsApp</span></div>
     <div class="nav-item" data-view="fiscal" tabindex="0" role="button" aria-label="Dados fiscais" onclick="setTab('fiscal',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-fiscal"/></svg></span><span>Dados fiscais</span></div>
-    <div class="nav-item" data-view="testar" tabindex="0" role="button" aria-label="Testar agente" aria-describedby="nav-badge-testar" onclick="setTab('testar',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-testar"/></svg></span><span>Testar agente</span><span class="nav-badge green" id="nav-badge-testar">NOVO</span></div>
+    <div class="nav-section">Atendimento</div>
+    <div class="nav-item" data-view="conversas" tabindex="0" role="button" aria-label="Conversas" onclick="setTab('conversas',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-conversas"/></svg></span><span>Conversas</span></div>
     <div class="nav-item" data-view="agendamentos" tabindex="0" role="button" aria-label="Agendamentos" onclick="setTab('agendamentos',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-agendamentos"/></svg></span><span>Agendamentos</span></div>
     <div class="nav-section platform-admin-only" style="display:none">Plataforma</div>
     <div class="nav-item platform-admin-only" style="display:none" tabindex="0" role="button" aria-label="Visão geral da plataforma" onclick="setTab('plat-visao',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-plat-visao"/></svg></span><span>Visão geral</span></div>
@@ -850,13 +851,13 @@ label.field-label{display:block}
   <div class="content">
     <div class="tabs">
       <button class="tab active" data-view="visao" onclick="setTab('visao',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-visao"/></svg>Visão geral</button>
-      <button class="tab" data-view="conversas" onclick="setTab('conversas',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-conversas"/></svg>Conversas</button>
       <button class="tab" data-view="conhecimento" onclick="setTab('conhecimento',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-conhecimento"/></svg>Base de conhecimento</button>
-      <button class="tab" data-view="profissionais" onclick="setTab('profissionais',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-profissionais"/></svg>Profissionais</button>
       <button class="tab" data-view="config" onclick="setTab('config',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-config"/></svg>Configurações</button>
+      <button class="tab" data-view="profissionais" onclick="setTab('profissionais',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-profissionais"/></svg>Profissionais</button>
+      <button class="tab" data-view="testar" onclick="setTab('testar',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-testar"/></svg>Testar agente</button>
       <button class="tab" data-view="whatsapp" onclick="setTab('whatsapp',null,this)"><svg class="tab-ic ic-ph" aria-hidden="true"><use href="#ic-whatsapp"/></svg>WhatsApp</button>
       <button class="tab" data-view="fiscal" onclick="setTab('fiscal',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-fiscal"/></svg>Dados fiscais</button>
-      <button class="tab" data-view="testar" onclick="setTab('testar',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-testar"/></svg>Testar agente</button>
+      <button class="tab" data-view="conversas" onclick="setTab('conversas',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-conversas"/></svg>Conversas</button>
       <button class="tab" data-view="agendamentos" onclick="setTab('agendamentos',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-agendamentos"/></svg>Agendamentos</button>
       <button class="tab platform-admin-only" style="display:none" onclick="setTab('plat-visao',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-plat-visao"/></svg>Visão geral da plataforma</button>
       <button class="tab platform-admin-only" style="display:none" onclick="setTab('clientes',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-clientes"/></svg>Clientes da plataforma</button>
@@ -945,7 +946,7 @@ label.field-label{display:block}
 
     <!-- ══ BASE DE CONHECIMENTO ══ -->
     <div class="view" id="view-conhecimento">
-      <div class="pc-note" id="kb-price-notice" style="display:none">O agente só informa o valor da consulta quando o cliente pergunta, e usa apenas o valor cadastrado na aba Profissionais. Preço escrito aqui na Base de conhecimento não é usado para o valor da consulta.</div>
+      <div class="pc-note" id="kb-price-notice" style="display:none">O agente só informa o valor da consulta quando o cliente pergunta, e usa apenas o valor definido em Configurações e no cadastro dos profissionais. Preço escrito aqui na Base de conhecimento não é usado para o valor da consulta.</div>
       <div class="template-card">
         <div class="template-icon">📄</div>
         <div class="template-info">
@@ -1057,7 +1058,7 @@ label.field-label{display:block}
             <div style="padding:16px 22px;display:flex;flex-direction:column;gap:10px">
               <div class="info-item"><span class="info-ic">✅</span><span>Seja objetivo — textos curtos e claros ajudam o agente a responder melhor</span></div>
               <div class="info-item"><span class="info-ic">✅</span><span>Inclua: nome do consultório, serviços, endereço, horário de funcionamento e perguntas frequentes</span></div>
-              <div class="info-item"><span class="info-ic">⚠</span><span>Não escreva aqui o valor da consulta nem os horários livres: o valor vem do cadastro do profissional (aba Profissionais) e os horários livres vêm da agenda</span></div>
+              <div class="info-item"><span class="info-ic">⚠</span><span>Não escreva aqui o valor da consulta nem os horários livres: o valor vem de Configurações e do cadastro do profissional (aba Profissionais) e os horários livres vêm da agenda</span></div>
               <div class="info-item"><span class="info-ic">✅</span><span>Indique o que o agente NÃO deve falar ou prometer</span></div>
               <div class="info-item"><span class="info-ic">✅</span><span>Para atualizar um documento, envie o arquivo com o mesmo nome: ele substitui o anterior (você será avisado antes)</span></div>
               <div class="info-item"><span class="info-ic">⚠</span><span id="kb-tip-limit">Limite total definido na sua conta, somando todos os documentos ativos</span></div>
@@ -1077,12 +1078,10 @@ label.field-label{display:block}
         <span style="font-size:13px;color:#92400E;font-weight:500">👤 Você está no perfil <strong>Profissional</strong> — visualizando apenas suas próprias informações e agenda.</span>
       </div>
 
-      <!-- Valor da consulta (só administrador; aparece quando o backend manda consultation_price_mode) -->
-      <div class="card" id="price-card" style="margin-bottom:20px;display:none">
-        <div class="cfg-section">
-          <div class="cfg-title">💲 Valor da consulta</div>
-          <div id="price-card-body"></div>
-        </div>
+      <!-- Aviso (só administrador): o modo do valor da consulta ainda não foi escolhido em Configurações -->
+      <div class="pc-note warn" id="prof-price-pending" role="status" style="margin-bottom:20px;display:none">
+        <span>⚠ Escolha primeiro em Configurações como informar o valor da consulta.</span>
+        <button type="button" class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="priceGoToCard()">Ir para Configurações</button>
       </div>
 
       <div class="prof-layout" style="display:grid;gap:20px">
@@ -1225,29 +1224,49 @@ label.field-label{display:block}
           </div>
         </div>
       </div>
+      <!-- Valor da consulta (só administrador; aparece quando o backend manda consultation_price_mode) -->
+      <div class="card" id="price-card" style="margin-bottom:16px;display:none">
+        <div class="cfg-section">
+          <div class="cfg-title">💲 Valor da consulta</div>
+          <div id="price-card-body"></div>
+        </div>
+      </div>
       <div class="cfg-grid">
         <div>
           <div class="card" style="margin-bottom:16px">
             <div class="cfg-section">
               <div class="cfg-title"><span class="cfg-robo"><img src="robo3d-200.webp" width="142" height="200" alt=""></span>Identidade do agente</div>
               <div class="field-group">
-                <div class="field-label">Nome do agente</div>
-                <input class="field" id="cfg-agent-name" type="text" value="Bia" placeholder="Ex: Bia, Max, Ana...">
-                <div class="field-hint">Este é o nome que aparecerá nas conversas com seus clientes</div>
+                <label class="field-label" for="cfg-agent-name">Nome do agente (opcional)</label>
+                <input class="field" id="cfg-agent-name" type="text" maxlength="60" autocomplete="off" placeholder="Ex: Bia, Max, Ana..." aria-describedby="cfg-agent-name-hint">
+                <div class="field-hint" id="cfg-agent-name-hint">Este é o nome que aparece nas conversas com seus clientes. Pode ficar em branco: nesse caso, o agente aparece como “Assistente virtual”.</div>
               </div>
               <div class="field-group">
-                <div class="field-label">Tom de comunicação</div>
+                <label class="field-label" for="cfg-tone">Tom de comunicação</label>
                 <select class="field" id="cfg-tone">
                   <option value="amigavel" selected>Amigável e informal</option>
                   <option value="formal">Formal e profissional</option>
                   <option value="neutro">Neutro e objetivo</option>
                 </select>
               </div>
+              <div class="p3-row">
+                <button type="button" class="btn btn-accent" id="cfg-save-identity" onclick="saveSettingsCard('identity', this)">Salvar nome e tom</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:16px">
+            <div class="cfg-section">
+              <div class="cfg-title">👋 Mensagem de transferência</div>
               <div class="field-group">
-                <div class="field-label">Mensagem ao transferir para atendimento humano</div>
-                <textarea class="field" id="cfg-transfer" style="min-height:55px">Certo! Já registrei seu pedido para a nossa equipe, que vai dar continuidade a esta conversa. 👋</textarea>
-                <div class="field-hint">Enviada ao cliente quando ele pede atendimento humano</div>
+                <label class="field-label" for="cfg-transfer">Mensagem ao transferir para atendimento humano</label>
+                <textarea class="field" id="cfg-transfer" style="min-height:55px" aria-describedby="cfg-transfer-help cfg-transfer-note">Certo! Já registrei seu pedido para a nossa equipe, que vai dar continuidade a esta conversa. 👋</textarea>
+                <div class="field-hint">Enviada ao cliente quando ele pede atendimento humano.</div>
+                <div class="field-hint" id="cfg-transfer-help">O agente usa este texto como base e pode dizer com outras palavras. Na opção “A empresa liga para o cliente”, ele também acrescenta o número de onde a equipe vai ligar.</div>
                 <div class="field-hint" id="cfg-transfer-note" hidden>Este texto só vale na opção em que a empresa liga para o cliente. Na opção escolhida acima ele não é usado.</div>
+              </div>
+              <div class="p3-row">
+                <button type="button" class="btn btn-accent" id="cfg-save-transfer" onclick="saveSettingsCard('transfer', this)">Salvar mensagem de transferência</button>
               </div>
             </div>
           </div>
@@ -1256,12 +1275,23 @@ label.field-label{display:block}
         <div>
           <div class="card" style="margin-bottom:16px">
             <div class="cfg-section">
-              <div class="cfg-title">⚡ Funcionalidades</div>
+              <div class="cfg-title">🔔 Lembrete de consulta</div>
+              <div class="field-hint" style="margin:0 0 12px">Quando o lembrete é enviado:
+                <ul style="margin:6px 0 0;padding-left:18px;line-height:1.55">
+                  <li>Consulta antes das 10h: o lembrete vai na véspera, às 18h.</li>
+                  <li>Consulta a partir das 10h: o lembrete vai 2 horas antes.</li>
+                  <li>Consulta marcada para o mesmo dia: não tem lembrete.</li>
+                </ul>
+              </div>
               <div id="feat-list"></div>
+              <div class="pc-note warn" id="lm-off-note" role="status" hidden style="margin-top:12px;margin-bottom:0">⚠ Sem efeito agora: o lembrete de consulta está desativado. Ative-o acima para que o envio por modelo funcione.</div>
+              <div class="field-hint" style="margin-top:12px">Depois de 24 horas sem mensagem do cliente, o WhatsApp só permite enviar um modelo de mensagem aprovado pela Meta. A Meta cobra cada envio desse tipo, e a cobrança vai direto para a sua empresa.</div>
+              <div class="pc-note warn" id="rt-trial-note" role="status" hidden style="margin-top:12px;margin-bottom:0">⚠ Durante o teste grátis, o lembrete fora das 24 horas não é enviado.</div>
+              <div id="rt-usage" role="status" style="margin-top:12px"></div>
+              <div class="p3-row" style="margin-top:14px">
+                <button type="button" class="btn btn-accent" id="cfg-save-reminder" onclick="saveSettingsCard('reminder', this)">Salvar lembrete</button>
+              </div>
             </div>
-          </div>
-          <div style="text-align:right">
-            <button class="btn btn-accent" onclick="saveSettingsToServer(this)">Salvar configurações</button>
           </div>
         </div>
       </div>
@@ -1467,7 +1497,7 @@ label.field-label{display:block}
             <div class="phone-header">
               <div class="ph-av"><img src="robo3d-200.webp" width="142" height="200" alt="Robô da Convert IA"></div>
               <div>
-                <div class="ph-name" id="agent-name-display">Bia</div>
+                <div class="ph-name" id="agent-name-display">Assistente virtual</div>
                 <div class="ph-status" id="test-status">online agora</div>
               </div>
               <div class="ph-badge">TESTE</div>
@@ -3299,7 +3329,7 @@ function setTab(id, navEl, tabEl){
   if(id!=='testar') testPollStop();
   if(id==='testar'){ syncKbToTest(); testPollStart(); }
   if(id==='conhecimento'){ loadKnowledgeFromServer(); loadKbTemplate(); }
-  if(id==='config') bnLoad();
+  if(id==='config'){ bnLoad(); if(currentUser?.role === 'admin'){ loadProfessionalsFromServer(); rtUsageLoad(); } }
   if(id==='fiscal') loadFiscalFromServer();
   if(id==='profissionais') loadProfessionalsFromServer();
   if(id==='agendamentos') loadAppointmentsFromServer();
@@ -4401,8 +4431,8 @@ async function loadOwnActivation(){
       abrir_whatsapp: () => setTab('whatsapp'),
       // A escolha da transferência fica no cartão do topo de Configurações.
       abrir_transferencia: () => { setTab('config'); document.getElementById('hc-card')?.scrollIntoView({ block: 'start' }); },
-      // O cartão "Valor da consulta" fica no topo da aba Profissionais.
-      abrir_valor_consulta: () => setTab('profissionais'),
+      // O quadro "Valor da consulta" fica na aba Configurações.
+      abrir_valor_consulta: () => priceGoToCard(),
     },
   });
 }
@@ -5630,8 +5660,11 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden && cv)
 window.addEventListener('popstate', () => { if(cv) cvClose(true); });
 
 // ── FEATURES ──
+// features.lembrete_1h liga o lembrete; features.lembrete_modelo (ausente = ligado) permite enviá-lo também fora das
+// 24 horas, com modelo aprovado pela Meta, e só tem efeito com o lembrete ligado.
 const feats=[
   {key:'lembrete_1h', l:'Lembrete de consulta',s:'Mensagem automática ao cliente',on:true},
+  {key:'lembrete_modelo', l:'Enviar também fora das 24 horas',s:'Quando o cliente não escreveu nas últimas 24 horas, usa um modelo aprovado pela Meta. A Meta cobra cada envio desse tipo.',on:true},
 ];
 // Só aparece interruptor que o backend lê. "Transferência automática", "Agendamento automático", "Triagem por
 // urgência" e "Pesquisa de satisfação" não têm efeito nem aparecem na tela, mas o objeto features segue
@@ -5642,9 +5675,19 @@ feats.forEach(f=>{
   fl.innerHTML+=`<div class="toggle-row"><div style="min-width:0"><div class="toggle-label">${f.l}</div><div class="toggle-sub">${f.s}</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:12px"><span class="toggle-state" style="font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap"></span><div class="toggle ${f.on?'on':''}" data-feature-key="${f.key}" onclick="this.classList.toggle('on');featSyncState(this)"></div></div></div>`;
 });
 // Texto "Ativado"/"Desativado" ao lado de cada interruptor: o estado nunca depende só da cor.
+// Com o lembrete desligado, o interruptor do envio fora das 24 horas diz "sem efeito" em texto e um aviso aparece.
 function featSyncState(el){
+  const on = el.classList.contains('on');
   const s = el.parentElement && el.parentElement.querySelector('.toggle-state');
-  if(s) s.textContent = el.classList.contains('on') ? 'Ativado' : 'Desativado';
+  if(s) s.textContent = on ? 'Ativado' : 'Desativado';
+  const main = document.querySelector('[data-feature-key="lembrete_1h"]');
+  const model = document.querySelector('[data-feature-key="lembrete_modelo"]');
+  if(!main || !model) return;
+  const idle = !main.classList.contains('on');
+  const ms = model.parentElement.querySelector('.toggle-state');
+  if(ms) ms.textContent = (model.classList.contains('on') ? 'Ativado' : 'Desativado') + (idle ? ' (sem efeito)' : '');
+  const note = document.getElementById('lm-off-note');
+  if(note) note.hidden = !idle;
 }
 document.querySelectorAll('[data-feature-key]').forEach(featSyncState);
 
@@ -5653,10 +5696,23 @@ document.querySelectorAll('[data-feature-key]').forEach(featSyncState);
 // carregado é só reenviado no PUT para preservar a coluna. Sem valor carregado, não vai no payload.
 let loadedWelcome = null;
 let cfgSeq = 0;   // descarta resposta atrasada (inclusive de outro login)
+// Último valor CONFIRMADO pelo servidor de cada campo. Cada quadro salva só os seus campos: o PUT leva estes valores
+// nos demais, então o que foi digitado e não salvo em outro quadro nem é gravado nem é apagado.
+let savedCfg = { agent_name: '', tone: 'amigavel', transfer_message: '' };
+const AGENT_NAME_FALLBACK = 'Assistente virtual';
+function agentDisplayName(v){
+  const t = String(v == null ? '' : v).trim();
+  return t || AGENT_NAME_FALLBACK;   // sem nome: nunca "Bia" nem vazio
+}
+function setAgentNameDisplay(v){
+  const el = document.getElementById('agent-name-display');
+  if(el) el.textContent = agentDisplayName(v);
+}
 function cfgStatusReset(){
   cfgSeq++;
   cfgLoaded = false;
   loadedFeatures = {};
+  rtUsageReset();
 }
 async function loadSettingsFromServer(){
   const seq = ++cfgSeq;
@@ -5665,22 +5721,23 @@ async function loadSettingsFromServer(){
     if(!res.ok) throw new Error(`Erro ${res.status}`);
     const { settings } = await res.json();
     if(seq !== cfgSeq) return;
-    document.getElementById('cfg-agent-name').value = settings.agent_name;
+    const name = typeof settings.agent_name === 'string' ? settings.agent_name : '';   // vazio = sem nome
+    document.getElementById('cfg-agent-name').value = name;
     document.getElementById('cfg-tone').value = settings.tone;
     loadedWelcome = (typeof settings.welcome_message === 'string') ? settings.welcome_message : null;
     document.getElementById('cfg-transfer').value = settings.transfer_message;
+    savedCfg = { agent_name: name, tone: settings.tone, transfer_message: settings.transfer_message };
     loadedFeatures = (settings.features && typeof settings.features === 'object') ? { ...settings.features } : {};
     document.querySelectorAll('[data-feature-key]').forEach(el=>{
       const key = el.getAttribute('data-feature-key');
       const on = settings.features?.[key] !== false;   // ausente = ligado, como o backend lê o lembrete
       el.classList.toggle('on', on);
-      featSyncState(el);
     });
+    document.querySelectorAll('[data-feature-key]').forEach(featSyncState);
     cfgLoaded = true;
     renderStatusList();
     handoffCfgApply(settings);
-    const nameDisplay = document.getElementById('agent-name-display');
-    if(nameDisplay) nameDisplay.textContent = settings.agent_name;
+    setAgentNameDisplay(name);
   }catch(e){
     console.error('[loadSettingsFromServer] erro:', e);
     if(seq !== cfgSeq) return;
@@ -5690,21 +5747,40 @@ async function loadSettingsFromServer(){
   }
 }
 
-async function saveSettingsToServer(btn){
-  return withBusy('settings', btn, 'Salvando…', saveSettingsWork);
+// Cada botão salva só o seu quadro: 'identity' (nome e tom), 'transfer' (mensagem de transferência) ou
+// 'reminder' (os dois interruptores do lembrete).
+const CFG_SAVED_TOAST = {
+  identity: '✓ Nome e tom salvos.',
+  transfer: '✓ Mensagem de transferência salva.',
+  reminder: '✓ Lembrete salvo.',
+};
+async function saveSettingsCard(card, btn){
+  return withBusy('settings', btn, 'Salvando…', () => saveSettingsWork(card));
 }
-async function saveSettingsWork(){
+async function saveSettingsWork(card){
+  if(!cfgLoaded){
+    // Sem o que o servidor tem hoje, o envio gravaria os valores padrão da tela por cima dos reais.
+    showToast('⚠ Não foi possível carregar suas configurações. Recarregue a página antes de salvar.');
+    return;
+  }
+  const next = { ...savedCfg };
   const features = { ...loadedFeatures };
   if(!('transferencia_automatica' in features)) features.transferencia_automatica = true;   // padrão de antes, sem tela
-  document.querySelectorAll('[data-feature-key]').forEach(el=>{
-    features[el.getAttribute('data-feature-key')] = el.classList.contains('on');
-  });
-  const payload = {
-    agent_name: document.getElementById('cfg-agent-name').value,
-    tone: document.getElementById('cfg-tone').value,
-    transfer_message: document.getElementById('cfg-transfer').value,
-    features,
-  };
+  if(card === 'identity'){
+    next.agent_name = document.getElementById('cfg-agent-name').value.trim();   // vazio apaga o nome
+    next.tone = document.getElementById('cfg-tone').value;
+  }else if(card === 'transfer'){
+    const msg = document.getElementById('cfg-transfer').value;
+    if(!msg.trim()){ showToast('⚠ Escreva a mensagem antes de salvar.'); return; }   // o servidor ignora o vazio
+    next.transfer_message = msg;
+  }else if(card === 'reminder'){
+    document.querySelectorAll('[data-feature-key]').forEach(el=>{
+      features[el.getAttribute('data-feature-key')] = el.classList.contains('on');
+    });
+  }else{
+    return;
+  }
+  const payload = { ...next, features };
   if(loadedWelcome !== null) payload.welcome_message = loadedWelcome;
   try{
     const res = await apiFetch('/api/settings', {
@@ -5712,17 +5788,96 @@ async function saveSettingsWork(){
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify(payload)
     });
-    if(!res.ok) throw new Error(`Erro ${res.status}`);
-    showToast('✓ Configurações salvas com sucesso!');
+    if(!res.ok){
+      console.error('[saveSettingsCard] erro HTTP', res.status);
+      if(res.status !== 401) showToast('⚠ Não foi possível salvar agora. Nada foi alterado. Tente de novo.');
+      return;
+    }
+    showToast(CFG_SAVED_TOAST[card]);
+    savedCfg = next;
     loadedFeatures = features;
     cfgLoaded = true;
     renderStatusList();
-    const nameDisplay = document.getElementById('agent-name-display');
-    if(nameDisplay) nameDisplay.textContent = payload.agent_name;
+    if(card === 'identity'){
+      document.getElementById('cfg-agent-name').value = next.agent_name;
+      setAgentNameDisplay(next.agent_name);
+    }
+    if(card === 'reminder') rtUsageLoad();
   }catch(e){
-    console.error('[saveSettingsToServer] erro:', e);
+    console.error('[saveSettingsCard] erro:', e);
     showToast(`⚠ Não foi possível conectar ao servidor em ${BACKEND_URL}.`);
   }
+}
+
+// ── LEMBRETE FORA DAS 24 HORAS: contador do mês e situação do modelo (só administrador) ──
+// GET /api/reminder-templates/usage → { enabled, usage:{ month, sent, limit, remaining }, templates:[{ kind, status, status_label }] }.
+// Se a rota falhar, só este bloco avisa; o resto da tela continua funcionando.
+let rtSeq = 0, rtTrialSeq = 0;
+function rtUsageReset(){
+  rtSeq++; rtTrialSeq++;
+  const box = document.getElementById('rt-usage');
+  if(box) box.innerHTML = '';
+  const tn = document.getElementById('rt-trial-note');
+  if(tn) tn.hidden = true;
+}
+function rtMonthText(m){
+  const x = /^(\d{4})-(\d{2})/.exec(String(m == null ? '' : m));
+  if(!x) return m ? String(m) : '';
+  const names = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const n = parseInt(x[2], 10);
+  return n >= 1 && n <= 12 ? `${names[n-1]} de ${x[1]}` : String(m);
+}
+function rtUsageRender(data){
+  const box = document.getElementById('rt-usage');
+  if(!box) return;
+  if(!data || typeof data !== 'object' || !data.usage || typeof data.usage !== 'object'){
+    box.innerHTML = '<div class="pc-note">Não foi possível consultar agora o contador do mês e a situação do modelo. O restante desta tela continua funcionando.</div>';
+    return;
+  }
+  const u = data.usage;
+  const num = v => (typeof v === 'number' && Number.isFinite(v)) ? v : null;
+  const sent = num(u.sent), limit = num(u.limit), rem = num(u.remaining);
+  const month = rtMonthText(u.month);
+  let counter = `Envios fora das 24 horas${month ? ' em ' + apuEsc(month) : ' neste mês'}: <b>${sent !== null ? sent : '—'}</b>`;
+  if(limit !== null) counter += ` de ${limit}`;
+  if(rem !== null) counter += ` (restam ${rem})`;
+  let h = `<div class="pc-note"><div>${counter}</div>`;
+  const t = Array.isArray(data.templates) ? data.templates : [];
+  if(t.length){
+    h += t.map(x => `<div style="margin-top:4px">Situação do modelo de mensagem: <b>${apuEsc(x && (x.status_label || x.status) || 'não informada')}</b></div>`).join('');
+  }else{
+    h += '<div style="margin-top:4px">Situação do modelo de mensagem: <b>não informada</b></div>';
+  }
+  box.innerHTML = h + '</div>';
+}
+// GET /api/trial → { enabled, trial }. O aviso só aparece com trial.status "teste" ou "pausado"; sem teste ou com falha, some.
+async function rtTrialLoad(){
+  const note = document.getElementById('rt-trial-note');
+  if(!note || currentUser?.role !== 'admin') return;
+  const seq = ++rtTrialSeq;
+  let show = false;
+  try{
+    const res = await apiFetch('/api/trial', { quiet: true });
+    if(res.ok){ const d = await res.json(); show = !!(d && d.trial && (d.trial.status === 'teste' || d.trial.status === 'pausado')); }
+  }catch(e){
+    console.error('[rtTrialLoad] erro:', e);
+  }
+  if(seq === rtTrialSeq) note.hidden = !show;
+}
+async function rtUsageLoad(){
+  rtTrialLoad();
+  const box = document.getElementById('rt-usage');
+  if(!box || currentUser?.role !== 'admin') return;
+  const seq = ++rtSeq;
+  let data = null;
+  try{
+    const res = await apiFetch('/api/reminder-templates/usage', { quiet: true });
+    if(res.ok) data = await res.json();
+  }catch(e){
+    console.error('[rtUsageLoad] erro:', e);
+  }
+  if(seq !== rtSeq) return;
+  rtUsageRender(data);
 }
 
 // ── DADOS FISCAIS (admin do próprio cliente — GET/PUT /api/client-fiscal) ──
@@ -6029,8 +6184,7 @@ function initTestChat(){
   sep.className='p-sep';
   sep.textContent='Hoje';
   chat.appendChild(sep);
-  const agentName=document.getElementById('cfg-agent-name')?.value||'Bia';
-  document.getElementById('agent-name-display').textContent=agentName;
+  setAgentNameDisplay(document.getElementById('cfg-agent-name')?.value);
 }
 
 // ── PROFISSIONAIS (dados reais do Supabase, via backend) ──
@@ -6922,7 +7076,7 @@ async function removeProfWork(id){
   }
 }
 
-// ── VALOR DA CONSULTA (cartão na aba Profissionais, só administrador) ──
+// ── VALOR DA CONSULTA (quadro na aba Configurações, só administrador) ──
 // O administrador escolhe UM modo: 'clinica' (um valor para todos), 'profissional' (cada um o seu) ou
 // 'nao_informa' (o agente não informa). Enquanto não escolher (mode null) o agente também não informa.
 // O cartão tem a escolha do modo, o valor único da clínica e um resumo de quem está sem valor. O valor de cada
@@ -7068,7 +7222,7 @@ function priceDetailBlock(p){
     return `<div>
         <div style="${lblStyle}">${icon}Valor da consulta</div>
         <div style="font-size:13px;color:var(--ink);font-weight:500">${st.clinic !== null ? 'Valor da empresa: ' + apuEsc(priceShow(st.clinic)) + ' (vale para todos; só leitura)' : 'O valor único da empresa ainda não está definido (só leitura)'}</div>
-        <div class="field-hint">Para alterar, use o cartão “Valor da consulta” no topo desta aba.</div>
+        <div class="field-hint">Para alterar, use o quadro “Valor da consulta” em Configurações. <button type="button" class="btn btn-ghost btn-sm" onclick="priceGoToCard()">Ir para Configurações</button></div>
       </div>`;
   }
   const id = apuEsc(p.id);
@@ -7185,7 +7339,7 @@ function priceCardHtml(){
   }else if(mode === 'profissional'){
     if(st.without > 0){
       const who = priceWhoText(priceMissing());
-      h += `<div class="pc-note warn">⚠ ${st.without === 1 ? '1 profissional sem valor' : st.without + ' profissionais sem valor'}${who ? ': ' + apuEsc(who) : ''}. Quem recebe agendamentos precisa ter valor: abra a ficha do profissional na lista abaixo e informe. Até lá, para ${st.without === 1 ? 'esse profissional' : 'esses profissionais'}, o agente diz que o valor é tratado direto com a empresa.</div>`;
+      h += `<div class="pc-note warn">⚠ ${st.without === 1 ? '1 profissional sem valor' : st.without + ' profissionais sem valor'}${who ? ': ' + apuEsc(who) : ''}. Quem recebe agendamentos precisa ter valor: vá à aba Profissionais, abra a ficha de cada um e informe. Até lá, para ${st.without === 1 ? 'esse profissional' : 'esses profissionais'}, o agente diz que o valor é tratado direto com a empresa.</div>`;
     }else{
       h += `<div class="pc-note">✔ Todos os profissionais que recebem agendamentos têm valor.</div>`;
     }
@@ -7222,6 +7376,8 @@ function renderPriceCard(){
   const on = !!priceState;
   card.style.display = on ? '' : 'none';
   if(kb) kb.style.display = on ? '' : 'none';
+  const pend = document.getElementById('prof-price-pending');
+  if(pend) pend.style.display = on && priceState.pending ? '' : 'none';   // só com o modo ainda não escolhido
   if(!on){ body.innerHTML = ''; updateAddProfPrice(); return; }
   const ae = document.activeElement;
   const focusId = ae && ae.id && body.contains(ae) ? ae.id : null;
@@ -7236,6 +7392,17 @@ function renderPriceCard(){
     }
   }
   updateAddProfPrice();   // o campo de valor do formulário de inclusão segue o modo
+  if(priceScrollPending){ priceScrollPending = false; card.scrollIntoView({ block:'start' }); }
+}
+
+// Leva ao quadro "Valor da consulta" em Configurações. Se ele ainda não foi desenhado (carga em andamento),
+// a rolagem acontece assim que aparecer.
+let priceScrollPending = false;
+function priceGoToCard(){
+  setTab('config');
+  const card = document.getElementById('price-card');
+  if(card && card.style.display !== 'none'){ priceScrollPending = false; card.scrollIntoView({ block:'start' }); }
+  else priceScrollPending = true;
 }
 
 function priceOpenChooser(){
@@ -12748,6 +12915,8 @@ function handoffCfgRender(){
   const soA = handoffCfg.mode === 'paciente_liga' || handoffCfg.mode === 'sem_transferencia';
   const tr = document.getElementById('cfg-transfer');
   if(tr) tr.disabled = soA;
+  const trb = document.getElementById('cfg-save-transfer');
+  if(trb) trb.disabled = soA;
   const trn = document.getElementById('cfg-transfer-note');
   if(trn) trn.hidden = !soA;
   const save = document.getElementById('hc-save');
