@@ -427,7 +427,8 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .kb-btns .btn[hidden],.kb-replaced[hidden],.template-desc[hidden]{display:none}
 .kb-replaced{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--amber-l);color:#92400E;border:2px solid var(--amber);border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;font-weight:600;line-height:1.45}
 .kb-replaced span{flex:1 1 220px;overflow-wrap:anywhere}
-#kb-ready-card[hidden],#kb-ready-btn[hidden]{display:none}
+#kb-ready-card[hidden],#kb-ready-btn[hidden],#test-ready-card[hidden],#test-ready-btn[hidden]{display:none}
+.ph-send:disabled{opacity:.45;cursor:not-allowed}
 #kb-upload-msg{white-space:pre-line;margin:0 0 16px}
 .act-warnings{border-top:1px solid var(--border);margin-top:10px;padding-top:6px;color:var(--muted);font-size:12px}
 /* Autorização do agente: a situação vai sempre escrita. */
@@ -976,7 +977,7 @@ label.field-label{display:block}
           <div class="template-desc">Este documento é o “cérebro” do agente: ele norteia todo o atendimento do seu consultório. A responsabilidade pelo que está escrito nele é sua, como cliente. Testar antes é recomendado, mas não é obrigatório.</div>
           <div class="p3-state" id="kb-ready-state" role="status" style="margin-top:12px"></div>
           <div class="p3-row">
-            <button type="button" class="btn btn-accent p3-btn" id="kb-ready-btn" onclick="kbConfirmReady()">Testei meu agente e está pronto</button>
+            <button type="button" class="btn btn-accent p3-btn" id="kb-ready-btn" onclick="kbConfirmReady(this)">Testei meu agente e está pronto</button>
             <button type="button" class="btn btn-ghost p3-btn" onclick="setTab('testar')">Ir para Testar agente</button>
           </div>
           <div class="p3-msg err" id="kb-ready-msg" role="alert" hidden></div>
@@ -1475,19 +1476,32 @@ label.field-label{display:block}
       <div class="test-layout">
         <div class="test-info">
           <div class="info-card">
-            <div class="info-title">🧪 Como funciona o teste</div>
-            <div class="info-item"><span class="info-ic">1️⃣</span><span>Carregue um documento na <strong>Base de conhecimento</strong></span></div>
-            <div class="info-item"><span class="info-ic">2️⃣</span><span>O agente usa esse documento para responder — sem precisar configurar mais nada</span></div>
-            <div class="info-item"><span class="info-ic">3️⃣</span><span>Converse como se fosse um cliente real da sua empresa</span></div>
-            <div class="info-item"><span class="info-ic">4️⃣</span><span>Se algo não soar certo, ajuste o documento e teste novamente</span></div>
+            <div class="info-title">🧪 Confira se a sua base de conhecimento está funcionando bem</div>
+            <div class="info-item"><span class="info-ic">1)</span><span>Converse como se fosse um paciente: pergunte endereço, serviços, horários e dúvidas frequentes, e compare com o que está no seu arquivo.</span></div>
+            <div class="info-item"><span class="info-ic">2)</span><span>Resposta errada sobre a empresa? Ajuste o arquivo no seu computador, salve com o mesmo nome e envie na Base de conhecimento.</span></div>
+            <div class="info-item"><span class="info-ic">3)</span><span>Nome e jeito do agente, valor e transferência se ajustam em Configurações. Especialidade, dias, horários e valor de cada profissional, em Profissionais.</span></div>
+            <div class="info-item"><span class="info-ic">4)</span><span>Depois de corrigir, clique em "Reiniciar conversa" e pergunte de novo.</span></div>
+            <div class="info-item"><span class="info-ic">5)</span><span>Teste também marcar, remarcar e cancelar uma consulta (não ocupa a agenda real) e pedir para falar com a equipe (no teste, ninguém é avisado).</span></div>
+            <div class="p3-row" style="margin-top:14px">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="setTab('conhecimento')">📄 Abrir Base de conhecimento</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="resetTestChat()">↺ Reiniciar conversa</button>
+            </div>
           </div>
 
-          <div class="info-card" style="flex:1">
-            <div class="info-title">📄 Conhecimento ativo do agente</div>
-            <div class="knowledge-preview" id="test-kb-preview">Nenhum documento carregado ainda.\n\nVá em "Base de conhecimento" para adicionar o documento da sua empresa.</div>
-            <div style="margin-top:12px;display:flex;gap:8px">
-              <button class="btn btn-ghost btn-sm" onclick="setTab('conhecimento')">📤 Carregar documento</button>
-              <button class="btn btn-ghost btn-sm" onclick="resetTestChat()">↺ Reiniciar conversa</button>
+          <!-- Mesma confirmação da Base de conhecimento (mesmo estado, mesma função); kbReadyRender pinta as duas. -->
+          <div class="card" id="test-ready-card" hidden>
+            <div class="card-head">
+              <div>
+                <div class="card-title">✅ Seu agente está pronto?</div>
+                <div class="card-desc">Confirme depois de conferir o que o agente sabe</div>
+              </div>
+            </div>
+            <div style="padding:16px 22px">
+              <div class="p3-state" id="test-ready-state" role="status"></div>
+              <div class="p3-row">
+                <button type="button" class="btn btn-accent p3-btn" id="test-ready-btn" onclick="kbConfirmReady(this)">Testei meu agente e está pronto</button>
+              </div>
+              <div class="p3-msg err" id="test-ready-msg" role="alert" hidden></div>
             </div>
           </div>
         </div>
@@ -1508,7 +1522,7 @@ label.field-label{display:block}
                 placeholder="Simule uma mensagem de cliente..."
                 onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();testSend()}"
                 oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,80)+'px'"></textarea>
-              <button class="ph-send" onclick="testSend()">
+              <button class="ph-send" id="test-send-btn" onclick="testSend()" aria-label="Enviar mensagem">
                 <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
               </button>
             </div>
@@ -3047,7 +3061,6 @@ function resetTenantState(){
   expandedClientId = null;
   activationReset();
   commercialCloseRequests = [];
-  testPollStop();
   testHistory = [];
   testTyping = false;
   testConversationId = newTestConversationId();
@@ -3326,8 +3339,7 @@ function setTab(id, navEl, tabEl){
   if(id==='visao'){ loadOverviewFromServer(); waLoadRechargeBanner(); loadOwnActivation(); }
   if(id==='whatsapp') loadWhatsappFromServer();
   if(id==='conversas'){ loadConversationsFromServer(); cvRenderBlock(true); cvRenderScreen(); handoffPollSoon(); if(cv) cvPoll(); }
-  if(id!=='testar') testPollStop();
-  if(id==='testar'){ syncKbToTest(); testPollStart(); }
+  if(id==='testar') kbReadyRender();
   if(id==='conhecimento'){ loadKnowledgeFromServer(); loadKbTemplate(); }
   if(id==='config'){ bnLoad(); if(currentUser?.role === 'admin'){ loadProfessionalsFromServer(); rtUsageLoad(); } }
   if(id==='fiscal') loadFiscalFromServer();
@@ -3503,34 +3515,37 @@ function kbReadyWhen(iso){
   return `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}`;
 }
 function kbReadyRender(){
-  const card = document.getElementById('kb-ready-card');
-  if(!card) return;
   const show = kbState === 'ready' && kbReadyKnown && !kbReadyHidden && currentUser?.role === 'admin';
-  card.hidden = !show;
-  if(!show) return;
   const done = !!kbReadyAt;
-  const st = document.getElementById('kb-ready-state');
-  const btn = document.getElementById('kb-ready-btn');
-  const msg = document.getElementById('kb-ready-msg');
-  st.textContent = done
-    ? `✓ Confirmado: você informou que testou o agente e que ele está pronto, em ${kbReadyWhen(kbReadyAt)}.`
-    : 'Ainda não confirmado. Esta confirmação faz parte dos requisitos para liberar o agente.';
-  btn.hidden = done;
-  msg.hidden = !kbReadyMsg;
-  msg.textContent = kbReadyMsg;
-  if(kbReadyFocus){
-    kbReadyFocus = false;
-    card.scrollIntoView({ block:'start' });
-    if(!btn.hidden) btn.focus({ preventScroll:true });
-  }
+  // Duas telas, um só estado: Base de conhecimento (kb-ready-*) e Testar agente (test-ready-*).
+  ['kb-ready', 'test-ready'].forEach(pref => {
+    const card = document.getElementById(pref + '-card');
+    if(!card) return;
+    card.hidden = !show;
+    if(!show) return;
+    const st = document.getElementById(pref + '-state');
+    const btn = document.getElementById(pref + '-btn');
+    const msg = document.getElementById(pref + '-msg');
+    st.textContent = done
+      ? `✓ Confirmado: você informou que testou o agente e que ele está pronto, em ${kbReadyWhen(kbReadyAt)}.`
+      : 'Ainda não confirmado. Esta confirmação faz parte dos requisitos para liberar o agente.';
+    btn.hidden = done;
+    msg.hidden = !kbReadyMsg;
+    msg.textContent = kbReadyMsg;
+    if(pref === 'kb-ready' && kbReadyFocus){
+      kbReadyFocus = false;
+      card.scrollIntoView({ block:'start' });
+      if(!btn.hidden) btn.focus({ preventScroll:true });
+    }
+  });
 }
 function kbGoToReady(){
   kbReadyFocus = true;
   setTab('conhecimento');
   kbReadyRender();
 }
-function kbConfirmReady(){
-  return withBusy('kb-ready', document.getElementById('kb-ready-btn'), 'Confirmando…', kbConfirmReadyWork);
+function kbConfirmReady(btn){
+  return withBusy('kb-ready', btn || document.getElementById('kb-ready-btn'), 'Confirmando…', kbConfirmReadyWork);
 }
 async function kbConfirmReadyWork(){
   const gen = kbReadyGen;
@@ -3667,7 +3682,6 @@ async function finishAddWork(file, content, ext){
     showToast(`✓ ${file.name} salvo! (${data.document.word_count} palavras)`);
     if(typeof data.replaced_example === 'string' && data.replaced_example) kbReplacedShow(data.replaced_example);
     await loadKnowledgeFromServer();
-    syncKbToTest();
   }catch(e){
     console.error('[finishAdd] erro:', e);
     showToast(`⚠ Não foi possível conectar ao servidor em ${BACKEND_URL}.`);
@@ -3773,7 +3787,6 @@ async function toggleDocWork(id){
     }
     showToast(nextActive ? `✓ ${d.name} ativado` : `⚠ ${d.name} desativado`);
     await loadKnowledgeFromServer();
-    syncKbToTest();
   }catch(e){
     console.error('[toggleDoc] erro:', e);
     showToast(`⚠ Não foi possível conectar ao servidor em ${BACKEND_URL}.`);
@@ -3799,7 +3812,6 @@ async function removeDocWork(id){
     }
     showToast(`${d.name} removido`);
     await loadKnowledgeFromServer();
-    syncKbToTest();
     document.getElementById('kb-preview').textContent = 'Selecione um documento na lista ao lado para ver o conteúdo que o agente está lendo.';
     document.getElementById('preview-label').textContent = 'Clique em um documento para visualizar';
   }catch(e){
@@ -3838,12 +3850,6 @@ function updateKbSummary(){
         </div>`).join('')}
     </div>
     <div style="margin-top:12px;font-size:12px;color:var(--muted)">${apuEsc(kbTotalsText())}</div>`;
-}
-
-function syncKbToTest(){
-  const el = document.getElementById('test-kb-preview');
-  if(!el) return;
-  el.textContent = knowledgeText || 'Nenhum documento carregado ainda.\n\nVá em "Base de conhecimento" para adicionar.';
 }
 
 const TEMPLATE = `DOCUMENTO DE CONHECIMENTO DO AGENTE
@@ -6033,6 +6039,12 @@ function testAddBubble(text,dir,quick=[]){
     chat.appendChild(qw);
   }
   chat.scrollTop=chat.scrollHeight;
+  return wrap;
+}
+
+function testSetSending(on){
+  const b=document.getElementById('test-send-btn');
+  if(b){ b.disabled=on; b.setAttribute('aria-busy',on?'true':'false'); }
 }
 
 function testShowTyping(){
@@ -6066,6 +6078,8 @@ function testAddNotice(title,text){
   chat.appendChild(box);
   chat.scrollTop=chat.scrollHeight;
 }
+// Limites do teste (409 resposta_em_andamento, 429 limite_teste_dia / limite_teste_total): texto do servidor, mensagem não enviada.
+const TEST_NOT_SENT_CODES=['resposta_em_andamento','limite_teste_dia','limite_teste_total'];
 const TEST_SERVICE_ENDED_TEXT='O atendimento automático do seu Agente está encerrado porque a desistência foi registrada. Nada foi apagado. Para retomar, fale com o nosso suporte.';
 
 async function testSend(){
@@ -6073,10 +6087,12 @@ async function testSend(){
   const text=inp.value.trim();
   if(!text||testTyping)return;
   testTyping=true;
+  testSetSending(true);
+  const cid=testConversationId;
   inp.value='';
   inp.style.height='auto';
   document.querySelectorAll('.p-quick').forEach(q=>q.remove());
-  testAddBubble(text,'out');
+  const userBubble=testAddBubble(text,'out');
   testHistory.push({role:'user',content:text});
   testShowTyping();
 
@@ -6092,6 +6108,7 @@ async function testSend(){
         conversationId:testConversationId
       })
     });
+    if(cid!==testConversationId) return;   // a conversa foi reiniciada enquanto o agente respondia: descarta
     if(!res.ok){
       // O servidor respondeu (ex.: 400 com { error }): mostra a mensagem dele. O texto de "backend fora do ar" fica só para falha de rede.
       const errData = await res.json().catch(()=>({}));
@@ -6099,15 +6116,27 @@ async function testSend(){
         ? errData.error.trim() : `Não consegui responder agora (erro ${res.status}). Tente de novo.`;
       testHistory.pop();   // tira a fala do usuário que não foi respondida, para a próxima tentativa não duplicá-la
       testRemoveTyping();
+      if(TEST_NOT_SENT_CODES.includes(errData.code)){
+        // Mensagem não processada: devolve o texto à caixa (sem perder o que foi digitado) e mostra o texto do servidor.
+        if(userBubble) userBubble.remove();
+        if(!inp.value) inp.value=text;
+        inp.style.height='auto';inp.style.height=Math.min(inp.scrollHeight,80)+'px';
+        testAddNotice('Mensagem não enviada', msgServidor);
+        testTyping=false;
+        testSetSending(false);
+        return;
+      }
       if(errData.code==='atendimento_encerrado'){
         // Desistência registrada: não é falha do sistema nem fala do agente. Mostra o texto do servidor e não tenta de novo sozinho.
         testAddNotice('Atendimento encerrado', typeof errData.error==='string' && errData.error.trim() ? errData.error.trim() : TEST_SERVICE_ENDED_TEXT);
         document.getElementById('test-status').textContent='atendimento encerrado';
         testTyping=false;
+        testSetSending(false);
         return;
       }
       testAddBubble(msgServidor,'in');
       testTyping=false;
+      testSetSending(false);
       return;
     }
     const data=await res.json();
@@ -6118,57 +6147,21 @@ async function testSend(){
     let quick=[];
     testAddBubble(reply,'in',quick);
   }catch(e){
+    if(cid!==testConversationId) return;
     if(testHistory.length && testHistory[testHistory.length-1].role==='user') testHistory.pop();   // fala sem resposta não fica no histórico
     testRemoveTyping();
     testAddBubble('Ops, não consegui falar com o servidor. Tente novamente em instantes.','in');
     console.error('[testSend] erro ao chamar backend:', e);
   }
   testTyping=false;
-}
-
-// Mensagens que o servidor grava na conversa de teste sem o usuário enviar nada (pedido sem atendimento).
-// Usa a rota que já existe, GET /api/conversations/history?conversation_id=. Só consulta com a aba aberta
-// e com pedido de transferência desta conversa pendente ou sem atendimento.
-let testPollTimer=null, testPollBusy=false, testStartedAt=Date.now();
-function testPollStart(){
-  if(testPollTimer) return;
-  testPollTimer=setInterval(testPollNow,15000);
-}
-function testPollStop(){
-  clearInterval(testPollTimer); testPollTimer=null;
-}
-async function testPollNow(){
-  if(testPollBusy||testTyping||document.hidden||!testConversationId) return;
-  const temPedido=handoffList.some(h=>h.conversation_id===testConversationId&&!handoffIsInfo(h)&&(h.status==='pendente'||handoffIsSem(h)));
-  if(!temPedido) return;
-  testPollBusy=true;
-  const cid=testConversationId;
-  try{
-    const res=await apiFetch(`/api/conversations/history?${new URLSearchParams({conversation_id:cid})}`,{skipAuthGuard:true,quiet:true});
-    if(!res.ok||cid!==testConversationId) return;
-    const data=await res.json().catch(()=>null);
-    const msgs=data&&Array.isArray(data.messages)?data.messages:[];
-    // Mensagens do agente que a tela já tem (contagem por texto): o que sobrar é novo.
-    const tem=new Map();
-    testHistory.forEach(m=>{ if(m.role==='assistant'){ const k=String(m.content).trim(); tem.set(k,(tem.get(k)||0)+1); } });
-    msgs.forEach(m=>{
-      if(m.role!=='assistant'||typeof m.content!=='string') return;
-      const t=Date.parse(m.created_at);
-      if(Number.isFinite(t)&&t<testStartedAt) return;
-      const k=m.content.trim();
-      if(tem.get(k)>0){ tem.set(k,tem.get(k)-1); return; }
-      testHistory.push({role:'assistant',content:m.content});
-      testAddBubble(m.content,'in');
-    });
-  }catch(e){ /* sem rede agora: tenta na próxima */ }
-  finally{ testPollBusy=false; }
+  testSetSending(false);
 }
 
 function resetTestChat(){
   document.getElementById('test-status').textContent='online agora';
-  testStartedAt=Date.now();
   testHistory=[];
   testTyping=false;
+  testSetSending(false);
   testConversationId=newTestConversationId();
   const chat=document.getElementById('test-chat');
   chat.innerHTML='';
