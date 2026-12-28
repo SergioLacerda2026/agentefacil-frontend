@@ -143,7 +143,9 @@ button.st-btn{cursor:pointer}
 #cv-block .notif-row-text{font-size:13px}
 .cv-row{display:flex;gap:12px;padding:12px 22px;cursor:pointer;border-bottom:1px solid var(--border)}
 .cv-row:hover,.cv-row:focus-visible{background:var(--bg)}
-#cv-screen{display:flex;flex-direction:column;gap:10px}
+/* A tela da conversa ocupa a altura útil da área de conteúdo (--cv-h, calculada em cvFit): cabeçalho e rodapé têm a altura que precisam e a caixa de mensagens (rolagem própria) fica com o resto. Se o rodapé crescer, a tela cresce e a área de conteúdo rola até o fim. */
+#cv-screen{display:flex;flex-direction:column;gap:10px;min-height:var(--cv-h,0px)}
+.cv-head,#cv-actions,#cv-foot{flex:none}
 #cv-screen[hidden],#cv-list-wrap[hidden]{display:none}
 .cv-head{display:flex;flex-direction:column;gap:8px}
 .cv-head-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
@@ -151,17 +153,24 @@ button.st-btn{cursor:pointer}
 .cv-info{font-size:13px;line-height:1.45;background:var(--accent-l);color:var(--ink);border-radius:8px;padding:8px 12px}
 .cv-warn{font-size:13px;line-height:1.45;background:var(--amber-l);color:#92400E;border:1px solid #FCD34D;border-radius:8px;padding:8px 12px;font-weight:600}
 .cv-btns{display:flex;flex-wrap:wrap;gap:6px}
-.cv-msgs{background:#ECE5DD;border-radius:10px;padding:12px 10px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;height:min(58vh,560px);min-height:240px}
+.cv-msgs{background:#ECE5DD;border-radius:10px;padding:12px 10px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;flex:1 1 0;min-height:160px}
 .cv-who{font-size:11px;font-weight:700;color:#41525D;margin-bottom:2px}
 .cv-note{align-self:center;max-width:90%;text-align:center;font-size:11px;line-height:1.4;color:#41525D;background:rgba(255,255,255,.75);border-radius:8px;padding:3px 10px}
-#cv-foot{position:sticky;bottom:0;z-index:2;background:var(--bg);padding-bottom:4px}
+#cv-foot{padding-bottom:4px}
 .cv-reply{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .cv-reply-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 @media(max-width:600px){
   .cv-group-title,.cv-empty,#cv-block .notif-row,.cv-row{padding-left:14px;padding-right:14px}
-  .cv-msgs{height:calc(100dvh - 420px);min-height:200px}
+  .cv-msgs{min-height:140px}
   .cv-btns .btn,.cv-reply .btn,#cv-block .notif-row-actions .btn,.cv-head .btn{min-height:44px}
   .cv-reply textarea{font-size:16px}
+}
+/* Tela baixa (celular deitado ou com o teclado aberto): rodapé mais compacto, para a caixa de mensagens e o campo de digitar caberem juntos. */
+@media(max-height:560px){
+  .cv-msgs{min-height:110px}
+  .cv-reply{padding:8px;gap:6px}
+  .cv-reply textarea.field{min-height:0;height:48px;resize:none}
+  .cv-reply .cv-info,.cv-reply .cv-warn{padding:6px 10px}
 }
 .hc-alert{background:var(--amber-l);border:2px solid var(--amber);color:#92400E;border-radius:12px;padding:14px 18px;margin-bottom:16px;font-size:14px;font-weight:600;line-height:1.45;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
 .hc-alert[hidden]{display:none}
@@ -1437,7 +1446,6 @@ label.field-label{display:block}
             </ul>
             <div class="wa-status-text" style="margin-top:12px"><b>⚠ Avisos importantes</b></div>
             <ul class="wa-steps">
-              <li>O celular com o WhatsApp Business não pode ficar cerca de <b>14 dias sem ser usado</b>, senão a Meta desconecta o número.</li>
               <li>Com o agente conectado, deixam de funcionar no aplicativo, nas conversas individuais (1 a 1): <b>mensagens temporárias</b>, <b>visualização única</b> e <b>localização em tempo real</b>.</li>
               <li>As <b>listas de transmissão</b> ficam só para leitura.</li>
               <li>Quando a sua equipe responder pelo aplicativo, o agente se cala naquela conversa.</li>
@@ -3329,6 +3337,7 @@ function setTab(id, navEl, tabEl){
   if(id !== 'whatsapp') waStopPolling();
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.getElementById('view-'+id).classList.add('active');
+  cvViewport();   // saiu da aba Conversas: o body volta ao normal
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   if(navEl) navEl.classList.add('active');
@@ -5245,6 +5254,7 @@ function clearConversations(){
   conversations = [];
   convHasMore = false; convNextOffset = 0; convListErr = ''; convListSeq++; convBackoffUntil = 0;
   cv = null; cvBlockSig = null; handoffSilBeeped = new Set();
+  cvViewport();
   cvRenderScreen();
   const blk = document.getElementById('cv-block'); if(blk){ blk.innerHTML = ''; blk.__h = null; }
   expandedConvKey = null;
@@ -5335,13 +5345,14 @@ function cvOpen(o){
     loading: true, err: '', net: false, polling: false, text: '', uuid: cvUuid(), sentText: null, sending: false, sendErr: '', latest: '', notice: '', assuming: false, pushed };
   if(!pushed){ try{ history.pushState({ cv: 1 }, ''); cv.pushed = true; }catch(e){} }
   setTab('conversas');
-  const ct = document.querySelector('.content'); if(ct) ct.scrollTop = 0;
   cvRenderScreen(true);
   cvLoad();
 }
 function cvClose(fromPop){
   const p = cv && cv.pushed;
   cv = null;
+  if(cvRO){ cvRO.disconnect(); cvRO = null; }
+  cvViewport();
   cvRenderScreen();
   cvRenderBlock(true);
   if(p && !fromPop){ try{ history.back(); }catch(e){} }
@@ -5506,6 +5517,58 @@ function cvRenderActions(){
 }
 function cvOpenConclude(){ const h = cvHandoff(); if(h) handoffOpenConclude(h.id); }
 
+// Altura útil da área de conteúdo (sem o respiro de cima e de baixo): a tela da conversa nunca fica menor que isso.
+function cvFit(){
+  const ct = document.querySelector('.content'), sc = document.getElementById('cv-screen');
+  if(!ct || !sc) return;
+  const cs = getComputedStyle(ct);
+  const h = ct.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+  sc.style.setProperty('--cv-h', Math.max(0, Math.round(h)) + 'px');
+}
+// Ao abrir, a tela da conversa sobe até o topo da área de conteúdo (as abas ficam acima, é só rolar para cima).
+function cvShowScreen(){
+  const ct = document.querySelector('.content'), sc = document.getElementById('cv-screen');
+  if(!ct || !sc) return;
+  const pad = parseFloat(getComputedStyle(ct).paddingTop) || 0;
+  ct.scrollTop = Math.max(0, sc.getBoundingClientRect().top - ct.getBoundingClientRect().top + ct.scrollTop - pad);
+}
+// Caixa de mensagens: lembra se estava no fim (__pin) e, quando ela muda de tamanho (rodapé troca, teclado abre ou fecha,
+// rotação), volta ao fim só se estava no fim. Quem está lendo mensagem antiga não é puxado para baixo.
+let cvRO = null;
+// Leva ao fim. O evento de rolagem causado por isto não conta como "o usuário saiu do fim" (__skip), porque o tamanho da
+// caixa pode mudar no mesmo quadro, antes de o evento chegar.
+function cvToBottom(box){
+  const antes = box.scrollTop;
+  box.scrollTop = box.scrollHeight;
+  box.__pin = true;
+  if(Math.abs(box.scrollTop - antes) > 1) box.__skip = true;
+}
+function cvWatch(box){
+  if(cvRO){ cvRO.disconnect(); cvRO = null; }
+  if(!box) return;
+  box.__pin = true;
+  box.addEventListener('scroll', () => {
+    if(box.__skip){ box.__skip = false; return; }
+    box.__pin = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  }, { passive: true });
+  if(window.ResizeObserver){
+    cvRO = new ResizeObserver(() => { if(box.__pin) cvToBottom(box); });
+    cvRO.observe(box);
+  }
+}
+// Teclado aberto no celular: a área visível encolhe (visualViewport) sem encolher a página; a tela acompanha a área visível.
+// Zoom de pinça também encolhe a área visível, mas com scale > 1: aí não é teclado e o body não é tocado. Só vale com a tela da conversa visível.
+function cvViewport(){
+  const vv = window.visualViewport;
+  const kb = !!cv && cvViewActive() && !!vv && vv.scale <= 1.01 && vv.height < window.innerHeight - 120;
+  document.body.style.height = kb ? Math.round(vv.height) + 'px' : '';
+  document.body.style.transform = kb && vv.offsetTop > 0 ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
+  cvFit();
+}
+window.addEventListener('resize', () => { if(cv) cvFit(); });
+if(window.visualViewport){ visualViewport.addEventListener('resize', cvViewport); visualViewport.addEventListener('scroll', cvViewport); }
+if(window.ResizeObserver){ const cvCt = document.querySelector('.content'); if(cvCt) new ResizeObserver(() => { if(cv) cvFit(); }).observe(cvCt); }
+
 function cvRenderScreen(forceBottom){
   const wrap = document.getElementById('cv-list-wrap'), sc = document.getElementById('cv-screen');
   if(!wrap || !sc) return;
@@ -5516,13 +5579,17 @@ function cvRenderScreen(forceBottom){
     sc.dataset.k = String(c.key);
     sc.innerHTML = '<div class="cv-head" id="cv-head"></div><div class="cv-msgs" id="cv-msgs" role="log" aria-label="Mensagens da conversa"></div><div id="cv-actions"></div><div id="cv-foot"></div>';
     forceBottom = true;
-  }
+    cvWatch(document.getElementById('cv-msgs'));
+    cvFit();
+    cvShowScreen();
+  }else cvFit();
   cvSetHtml(document.getElementById('cv-head'), cvHeadHtml());
   const box = document.getElementById('cv-msgs'), html = cvMsgsHtml();
   if(box.__h !== html){
-    const near = forceBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 80, top = box.scrollTop;
+    const near = forceBottom || box.__pin !== false, top = box.scrollTop;   // __pin: estava no fim antes de qualquer mudança de tamanho (rodapé, teclado)
     box.innerHTML = html; box.__h = html;
-    box.scrollTop = near ? box.scrollHeight : top;
+    if(near) cvToBottom(box);
+    else{ box.__pin = false; box.scrollTop = top; }
   }
   cvSetHtml(document.getElementById('cv-foot'), cvFootHtml(), () => { const ta = document.getElementById('cv-text'); if(ta) ta.value = c.text; });
   cvRenderActions();
@@ -5602,7 +5669,7 @@ async function cvAssume(expected){
   if(!c || c.assuming) return;
   c.assuming = true; c.sendErr = ''; c.latest = '';
   cvRenderScreen();
-  let again = null;
+  let again = null, assumed = false;
   try{
     const body = { conversation_id: c.cid };
     if(expected) body.expected_claimed_by = expected;
@@ -5611,6 +5678,7 @@ async function cvAssume(expected){
     const code = d.code || d.error;
     if(cv !== c) return;
     if(res.ok && d.assumed !== false){
+      assumed = true;
       showToast('✓ Você assumiu esta conversa.');
       if(d.silence && c.atend) c.atend = Object.assign({}, c.atend, { silence: d.silence });
       cvKick(); handoffPollAt = 0; handoffPollSoon();
@@ -5633,7 +5701,7 @@ async function cvAssume(expected){
   }
   if(cv !== c) return;
   c.assuming = false;
-  cvRenderScreen();
+  cvRenderScreen(assumed);   // assumiu: leva ao fim, onde fica a caixa de resposta
   if(again) cvAssume(again);
 }
 
@@ -11202,9 +11270,12 @@ const WA_ATTEND_LABEL = { ended:'Atendimento encerrado', waiting:'Aguardando aut
 let waAttendTimer = null, waAttendSeq = 0;
 // Guarda o estado real do atendimento e redesenha o que depende dele na Visão geral.
 function waAgentSet(st, reason){
+  const mudou = waAgent.st !== st || waAgent.reason !== (reason || '');
   waAgent = { st, reason: reason || '' };
   renderStatusList();
   renderWaOfflineBanner();
+  // Cartão da aba WhatsApp: só redesenha quando a resposta mudou (o cartão é uma região aria-live).
+  if(mudou && waState === 'ready' && waConn && waConn.status === 'online') renderWaStatus();
 }
 function waAttendRender(st){
   const el = document.getElementById('wa-attend');
@@ -13079,7 +13150,7 @@ const WA_FAIL_TEXT = {
   registro_bloqueado:      'O registro deste número no WhatsApp está temporariamente bloqueado para proteger a sua conta: a Meta limita as tentativas.',
   registro_bloqueado_meta: 'A Meta bloqueou novas tentativas de registro deste número por 72 horas.',
   coexistencia_nao_confirmada: 'Não conseguimos confirmar que este número está no aplicativo WhatsApp Business. Abra o aplicativo no celular, confira se o número está ativo nele e abra a conexão de novo.',
-  celular_inativo:         'O número foi desconectado porque o celular principal com o WhatsApp Business ficou cerca de 14 dias sem uso. Abra o WhatsApp Business nesse celular e conecte o número de novo.',
+  celular_inativo:         'O número foi desconectado porque o celular principal com o WhatsApp Business ficou cerca de 14 dias sem ser aberto. Abra o WhatsApp Business nesse celular e conecte o número de novo.',
   // Gerais
   erro_desconhecido:  'Ocorreu um erro inesperado na conexão. Tente de novo; se persistir, fale com o suporte.',
 };
@@ -13104,7 +13175,10 @@ let waWho;                 // escolha de quem cadastra o cartão na Meta: undefi
 let waSdk = { state:'idle', inited:false };  // state: idle | loading | ready | error | noconfig
 let waSdkPromise = null, waWakeAt = 0;
 let waSess = null;         // sessão do popup da Meta: { code, ids, codeAt, done, timer }
-let waMode = null;         // escolha do cliente antes do popup: null | 'novo' (chip novo) | 'ja_uso' (número que já usa no WhatsApp Business); só na tela
+// Hoje a tela oferece só a coexistência (número que já usa no WhatsApp Business), sem escolha: WA_COEX_ONLY fixa waMode em 'ja_uso'.
+// O caminho 'novo' (sem coexistência) fica no código como reserva e a tela não leva a ele; para reabri-lo, WA_COEX_ONLY = false.
+const WA_COEX_ONLY = true;
+let waMode = WA_COEX_ONLY ? 'ja_uso' : null;   // escolha antes do popup: null | 'novo' | 'ja_uso'; só na tela
 let waCoexRetry = false;   // /meta/complete respondeu coexistencia_nao_confirmada: mostra "Abrir a conexão de novo" no passo 3
 let waState = 'idle';      // idle | loading | error | ready
 let waLoadError = '';
@@ -13181,6 +13255,18 @@ const WA_POPUP_IDLE_UI = { cls:'wa-b-off', icon:'○', label:'Não concluído',
   text:'A janela da Meta foi fechada antes de terminar. Use “Abrir a conexão de novo”.' };
 function waPopupIdle(c){ return waFlowKind === 'meta' && !!c && c.status === 'aguardando_popup' && !waSess; }
 
+// "Online" é só o número conectado. Só diz que o agente atende quando GET /api/whatsapp-attending confirmou (waAgent.st === 'on').
+// Aguardando autorização, encerrado, sem resposta ainda ou fora do ar: o número está conectado, mas não afirma que atende.
+function waOnlineUi(){
+  const a = waAgent.st;
+  if(a === 'on') return WA_STATUS_UI.online;
+  if(a === 'waiting') return { cls:'wa-b-warn', icon:'⏳', label:'Conectado, aguardando autorização', text:'O número está conectado. O agente aguarda autorização para começar a atender.' };
+  if(a === 'ended') return { cls:'wa-b-warn', icon:'⚠', label:'Conectado, atendimento encerrado', text:'O número está conectado. ' + WA_ATTEND_TEXT.ended };
+  if(a === 'unknown' || a === 'error') return { cls:'wa-b-warn', icon:'⏳', label:'Conectado, verificando', text:'O número está conectado. Ainda não confirmamos se o agente atende por ele; esta tela atualiza sozinha.' };
+  if(waAgent.reason === 'modo_transferencia') return { cls:'wa-b-warn', icon:'⚠', label:'Conectado, sem atender', text:'O número está conectado, mas está em modo transferência: o agente não está respondendo.' };
+  return { cls:'wa-b-warn', icon:'⚠', label:'Conectado, sem atender', text:'O número está conectado, mas o agente não está atendendo por ele agora.' };
+}
+
 function waBadgeHtml(status, forced){
   const ui = forced || waStatusUi(status);
   return `<span class="wa-badge ${ui.cls}">${ui.icon ? ui.icon + ' ' : ''}${apuEsc(ui.label)}</span>`;
@@ -13193,7 +13279,7 @@ function waReset(){
   waStopPolling();
   waSeq++;
   waSessClose(true);
-  waFlowKind = 'none'; waWho = undefined; waMode = null; waCoexRetry = false;
+  waFlowKind = 'none'; waWho = undefined; waMode = WA_COEX_ONLY ? 'ja_uso' : null; waCoexRetry = false;
   setFormAlert('wa-meta-alert', '', '');
   waConfig = null; waConn = null;
   waState = 'idle'; waLoadError = ''; waBusy = false; waStatusMsg = null;
@@ -13275,8 +13361,9 @@ function renderWaStatus(){
   }
   const c = waConn;
   const idle = waPopupIdle(c);
-  const ui = idle ? WA_POPUP_IDLE_UI : waStatusUi(c.status);
-  let html = `<div class="wa-status-head">${waBadgeHtml(c.status, idle ? WA_POPUP_IDLE_UI : null)}</div>
+  const onl = !idle && c.status === 'online' ? waOnlineUi() : null;
+  const ui = idle ? WA_POPUP_IDLE_UI : (onl || waStatusUi(c.status));
+  let html = `<div class="wa-status-head">${waBadgeHtml(c.status, idle ? WA_POPUP_IDLE_UI : onl)}</div>
     <div class="wa-status-text">${apuEsc(ui.text)}</div>`;
   if(c.failure){
     html += `<div class="wa-note"><b>Motivo:</b> ${apuEsc(waFailureText(c.failure))}</div>`;
@@ -13338,7 +13425,7 @@ function waDropped(c){
 function waDroppedBannerHtml(c){
   const idle = !!(c.failure && c.failure.code === 'celular_inativo');
   const text = idle
-    ? 'o celular ficou cerca de 14 dias sem usar o WhatsApp Business, e a Meta desconectou o número. O agente não está respondendo. Abra o aplicativo no celular e conecte o número de novo.'
+    ? 'o celular ficou cerca de 14 dias com o WhatsApp Business sem ser aberto, e a Meta desconectou o número. O agente não está respondendo. Abra o aplicativo no celular e conecte o número de novo.'
     : 'o WhatsApp foi desconectado pela Meta e o agente não está respondendo. Conecte o número de novo.';
   return `<span class="apu-banner-text"><span aria-hidden="true">⚠️ </span><b>Atenção:</b> ${text}</span>
     <button type="button" class="btn btn-accent btn-sm wa-banner-btn" onclick="setTab('whatsapp')">Ir para a conexão do WhatsApp</button>`;
@@ -13686,18 +13773,31 @@ const WA_MODE_OPTS = {
   novo:   'Quero usar um número novo',
   ja_uso: 'Quero usar o número que já uso no WhatsApp Business',
 };
-const WA_MODE_WARN = 'O histórico de conversas e os contatos do aplicativo não são importados para a plataforma.';
 
 // A escolha aparece em dois lugares que nunca ficam visíveis juntos: no passo 3 (sem conexão, prefixo '') e no cartão de
 // status (com conexão, prefixo 's'), junto do botão de reabrir o popup. Ids e name levam o prefixo para não colidirem.
+// Tela atual (só coexistência): vantagens, recomendação para chip novo e o que fazer durante a conexão, tudo visível, sem abrir nada.
+function waCoexHtml(){
+  return `<div class="wa-coex">
+    <div class="field-label">Conexão pelo WhatsApp Business que você já usa</div>
+    <ul class="wa-steps">
+      <li>É o <b>mesmo número</b> que os seus clientes já conhecem.</li>
+      <li>Você <b>continua usando o WhatsApp Business no celular</b>.</li>
+      <li>Quando a sua equipe responde pelo aplicativo, o <b>agente fica em silêncio</b> naquela conversa.</li>
+      <li><b>Não precisa de outro chip.</b></li>
+    </ul>
+    <div class="wa-note"><b>Vai comprar um chip novo?</b> Instale o WhatsApp Business nele e use por pelo menos uma semana antes de conectar. É uma recomendação nossa, por prudência; não é uma regra nem um prazo da Meta.</div>
+    <div class="form-alert info" role="note" style="margin-top:10px"><b>Durante a conexão:</b> se a Meta perguntar se você quer compartilhar o histórico de conversas, pode recusar. Não feche o WhatsApp Business até a conexão terminar.</div>
+  </div>`;
+}
 function waModeGroupHtml(pref){
+  if(WA_COEX_ONLY) return waCoexHtml();
   const lock = (waSess || waBusy) ? ' disabled' : '';
   let h = `<div class="field-label" id="wa-${pref}mode-title">Como você vai usar o número?</div><div role="radiogroup" aria-labelledby="wa-${pref}mode-title">`;
   Object.keys(WA_MODE_OPTS).forEach(k => {
     h += `<div class="hc-opt${waMode === k ? ' on' : ''}"><label class="hc-opt-label" style="min-height:44px"><input type="radio" id="wa-${pref}mode-${k}" name="wa-${pref}mode" value="${k}"${waMode === k ? ' checked' : ''}${lock} onchange="waModePick('${k}','${pref}')"><span><b>${apuEsc(WA_MODE_OPTS[k])}</b>${waMode === k ? '<span class="pc-tag">✔ Escolhido</span>' : ''}</span></label></div>`;
   });
   h += '</div>';
-  if(waMode === 'ja_uso') h += `<div class="form-alert info" role="status" style="margin-top:10px">⚠ ${apuEsc(WA_MODE_WARN)}</div>`;
   return h;
 }
 
