@@ -379,6 +379,15 @@ button.st-btn{cursor:pointer}
 @media(max-width:900px){#view-fiscal .field{font-size:16px;min-height:44px}#view-fiscal .btn{min-height:44px}}
 .field.invalid{border-color:var(--red)}
 .field-error{font-size:11px;color:var(--red);margin-top:4px;min-height:14px}
+/* Dados fiscais da nota (NFS-e) — botão de ação principal: Laranja quente #F28C28, letra Azul-marinho profundo #152542 */
+.btn-laranja{background:#F28C28;color:#152542}.btn-laranja:hover{background:#E07E1C}
+.btn-laranja:disabled{background:#DCE4E9;color:#2E3F58;border:1px solid #6A7E94;cursor:not-allowed}
+.btn-laranja:disabled:hover{background:#DCE4E9}
+.nfse-counter{font-size:11px;color:var(--muted);margin-top:4px}
+.nfse-off{font-size:12px;color:var(--ink);margin-top:4px}
+#nfse-fields .field:disabled{background:var(--bg);color:var(--muted);cursor:not-allowed}
+.nfse-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:900px){#view-nfse .field{font-size:16px;min-height:44px}#view-nfse .btn{min-height:44px;width:100%}}
 #pricing-fields input[type=number]{-moz-appearance:textfield;appearance:textfield}
 #pricing-fields input[type=number]::-webkit-outer-spin-button,
 #pricing-fields input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -825,6 +834,7 @@ label.field-label{display:block}
     <div class="nav-item platform-admin-only" style="display:none" tabindex="0" role="button" aria-label="Visão geral da plataforma" onclick="setTab('plat-visao',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-plat-visao"/></svg></span><span>Visão geral</span></div>
     <div class="nav-item platform-admin-only" style="display:none" tabindex="0" role="button" aria-label="Clientes da plataforma" onclick="setTab('clientes',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-clientes"/></svg></span><span>Clientes da plataforma</span></div>
     <div class="nav-item platform-admin-only" style="display:none" tabindex="0" role="button" aria-label="Preços" onclick="setTab('precos',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-precos"/></svg></span><span>Preços</span></div>
+    <div class="nav-item platform-admin-only" style="display:none" tabindex="0" role="button" aria-label="Dados fiscais da nota" onclick="setTab('nfse',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-fiscal"/></svg></span><span>Dados da nota</span></div>
     <div class="nav-item platform-admin-only" style="display:none" tabindex="0" role="button" aria-label="Fechamentos comerciais" onclick="setTab('comercial',this)"><span class="nav-ic"><svg class="ic-line" aria-hidden="true"><use href="#ic-comercial"/></svg></span><span>Fechamentos comerciais</span></div>
   </nav>
   <div class="sb-foot">
@@ -882,6 +892,7 @@ label.field-label{display:block}
       <button class="tab platform-admin-only" style="display:none" onclick="setTab('plat-visao',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-plat-visao"/></svg>Visão geral da plataforma</button>
       <button class="tab platform-admin-only" style="display:none" onclick="setTab('clientes',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-clientes"/></svg>Clientes da plataforma</button>
       <button class="tab platform-admin-only" style="display:none" onclick="setTab('precos',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-precos"/></svg>Preços</button>
+      <button class="tab platform-admin-only" style="display:none" onclick="setTab('nfse',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-fiscal"/></svg>Dados da nota</button>
       <button class="tab platform-admin-only" style="display:none" onclick="setTab('comercial',null,this)"><svg class="tab-ic ic-line" aria-hidden="true"><use href="#ic-comercial"/></svg>Fechamentos comerciais</button>
     </div>
 
@@ -1741,6 +1752,35 @@ label.field-label{display:block}
             <div class="field-hint">Deixe em branco para usar o padrão (1).</div>
           </div>
           <button type="submit" class="btn btn-accent" id="btn-client-submit" disabled style="width:100%">Cadastrar cliente</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ══ DADOS FISCAIS DA NOTA — NFS-e (platform admin only) ══ -->
+    <div class="view" id="view-nfse">
+      <div class="card" style="max-width:620px">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🧾 Dados fiscais da nota (NFS-e)</div>
+            <div class="card-desc">Dados usados na emissão das notas de serviço da plataforma</div>
+          </div>
+        </div>
+        <form id="nfse-form" style="padding:20px 22px" onsubmit="nfseSubmit(event)" novalidate>
+          <div id="nfse-alert" class="form-alert" style="display:none" role="alert"></div>
+          <div id="nfse-loading" style="color:var(--ink);font-size:13px" role="status">Carregando dados fiscais...</div>
+          <div id="nfse-load-error" style="display:none">
+            <div class="form-alert error" id="nfse-load-error-msg" role="alert"></div>
+            <button type="button" class="btn btn-ghost" onclick="nfseLoad()">Tentar de novo</button>
+          </div>
+          <div id="nfse-fields" style="display:none">
+            <div id="nfse-status" class="fiscal-status" role="status"></div>
+            <div id="nfse-updated" class="field-hint" style="margin:-6px 0 14px;font-size:12px;color:var(--ink)"></div>
+            <div id="nfse-inputs"></div>
+            <div class="nfse-actions">
+              <button type="submit" class="btn btn-laranja" id="btn-nfse-save" disabled>Salvar</button>
+            </div>
+            <div class="field-hint" id="nfse-nochange" style="font-size:12px;color:var(--ink);margin-top:8px">Nada foi alterado.</div>
+          </div>
         </form>
       </div>
     </div>
@@ -3103,6 +3143,7 @@ function resetTenantState(){
   clearConversations();
   clearPlatformOverview();
   clearApuracao();
+  nfseClear();
   const apptDesc = document.getElementById('appt-count-desc');
   if(apptDesc) apptDesc.textContent = 'Agendamentos feitos pelo agente ou pela equipe';
 
@@ -3315,7 +3356,7 @@ async function checkExistingSession(){
 }
 
 // ── NAVIGATION ──
-const titles = {conta:'Minha conta',visao:'Visão geral',conversas:'Conversas',conhecimento:'Base de conhecimento',profissionais:'Profissionais',config:'Configurações',whatsapp:'WhatsApp',fiscal:'Dados fiscais',testar:'Testar agente',agendamentos:'Agendamentos','plat-visao':'Visão geral da plataforma',clientes:'Clientes da plataforma',precos:'Configuração de Preços',comercial:'Fechamentos Comerciais'};
+const titles = {conta:'Minha conta',visao:'Visão geral',conversas:'Conversas',conhecimento:'Base de conhecimento',profissionais:'Profissionais',config:'Configurações',whatsapp:'WhatsApp',fiscal:'Dados fiscais',testar:'Testar agente',agendamentos:'Agendamentos','plat-visao':'Visão geral da plataforma',clientes:'Clientes da plataforma',precos:'Configuração de Preços',nfse:'Dados fiscais da nota',comercial:'Fechamentos Comerciais'};
 
 // Views de nível cliente liberadas por papel. As views de plataforma
 // ('clientes'/'precos') ficam de fora — continuam controladas só por
@@ -3333,7 +3374,7 @@ function roleViews(u){
   return u.role === 'profissional' && ['todas_ver', 'todas_assumir'].includes(u.permissao) ? v.concat('conversas') : v;
 }
 function isViewAllowed(id){
-  if(id === 'plat-visao' || id === 'clientes' || id === 'precos' || id === 'comercial') return isPlatformAdmin;
+  if(id === 'plat-visao' || id === 'clientes' || id === 'precos' || id === 'nfse' || id === 'comercial') return isPlatformAdmin;
   if(!currentUser) return true;
   const allowed = roleViews(currentUser);
   return allowed ? allowed.includes(id) : true;
@@ -3375,6 +3416,7 @@ function setTab(id, navEl, tabEl){
   if(id==='agendamentos') loadAppointmentsFromServer();
   if(id==='clientes') loadPlatformClientsFromServer();
   if(id==='precos') loadPricingConfig();
+  if(id==='nfse') nfseLoad();
   if(id==='comercial') loadCommercialCloseRequestsFromServer();
   if(id==='plat-visao') loadPlatformOverviewFromServer();
   if(id==='conta') accReset();
@@ -10424,6 +10466,287 @@ async function submitPricingConfig(e){
     btn.textContent = 'Salvar preços';
     validatePricingForm();
   }
+}
+
+// ── DADOS FISCAIS DA NOTA / NFS-e (platform admin only, GET/PATCH /api/admin/nfse-config) ──
+// Não usa /api/admin/pricing. Só os campos alterados vão no PATCH; texto apagado vai como "".
+const NFSE_FIELDS = [
+  { k:'nfse_municipal_service_code', label:'Código do serviço municipal', kind:'text', max:20, re:/^[A-Za-z0-9.\-\/]+$/, reMsg:'Use só letras, números, ponto, hífen e barra.', hint:'Até 20 caracteres. No Portal Nacional usa-se o código. É preciso ter o código ou o id do serviço.' },
+  { k:'nfse_municipal_service_id', label:'Id do serviço (opcional)', kind:'text', max:100, re:/^[A-Za-z0-9\-_]+$/, reMsg:'Use só letras, números, hífen e sublinhado.', hint:'Até 100 caracteres.' },
+  { k:'nfse_service_description', label:'Descrição na nota', kind:'text', max:500, counter:true, hint:'Uma linha, até 500 caracteres.' },
+  { k:'nfse_retain_iss', label:'Retenção de ISS', kind:'bool' },
+  { k:'nfse_iss_rate', label:'Alíquota de ISS (%)', kind:'rate' },
+  { k:'nfse_pis_rate', label:'Alíquota de PIS (%)', kind:'rate' },
+  { k:'nfse_cofins_rate', label:'Alíquota de COFINS (%)', kind:'rate' },
+  { k:'nfse_csll_rate', label:'Alíquota de CSLL (%)', kind:'rate' },
+  { k:'nfse_inss_rate', label:'Alíquota de INSS (%)', kind:'rate' },
+  { k:'nfse_ir_rate', label:'Alíquota de IR (%)', kind:'rate' },
+  { k:'nfse_municipal_service_name', label:'Nome do serviço (opcional)', kind:'text', max:200, extra:true },
+  { k:'nfse_nbs_code', label:'Código NBS (opcional)', kind:'text', max:20, re:/^[0-9.]+$/, reMsg:'Use só números e pontos.', extra:true },
+];
+const NFSE_RATE_HINT = 'De 0 a menos de 100, até 4 casas decimais. Pode usar vírgula. Zero é válido; não deixe em branco.';
+let nfseCfg = null;   // última configuração vinda do servidor (nfse.config)
+let nfseExtra = true; // extra_fields_available
+let nfseBusy = false;
+
+const nfseDef = k => NFSE_FIELDS.find(f => f.k === k);
+const nfseEl = k => document.getElementById('nfse-f-' + k);
+const nfseActive = f => !(f.extra && !nfseExtra); // campo extra desabilitado não é lido nem enviado
+
+function nfseSrv(f){
+  const v = nfseCfg ? nfseCfg[f.k] : null;
+  if(f.kind === 'bool') return v === true ? 'true' : v === false ? 'false' : '';
+  if(v === null || v === undefined) return '';
+  return String(v).trim();
+}
+function nfseCur(f){
+  const el = nfseEl(f.k);
+  return el ? String(el.value).trim() : '';
+}
+const nfseParseRate = raw => /^\d{1,2}([.,]\d{1,4})?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
+function nfseChanged(f){
+  if(!nfseActive(f) || !nfseCfg) return false;
+  const cur = nfseCur(f), srv = nfseSrv(f);
+  if(f.kind === 'rate'){
+    if(cur === '' || srv === '') return cur !== srv;
+    const a = nfseParseRate(cur);
+    return Number.isNaN(a) || a !== Number(srv);
+  }
+  return cur !== srv;
+}
+
+function nfseFieldMsg(k, msg){
+  const input = nfseEl(k), err = document.getElementById('nfse-e-' + k);
+  if(err) err.textContent = msg ? '⚠ ' + msg : '';
+  if(input){ input.classList.toggle('invalid', !!msg); input.setAttribute('aria-invalid', msg ? 'true' : 'false'); }
+}
+
+// Mensagem de erro de um campo alterado ('' = ok).
+function nfseValidate(f){
+  const cur = nfseCur(f);
+  if(f.kind === 'rate'){
+    if(cur === '') return 'Informe a alíquota. Zero é válido.';
+    const n = nfseParseRate(cur);
+    if(Number.isNaN(n)) return 'Use um número de 0 a menos de 100, com até 4 casas decimais.';
+    if(n >= 100) return 'A alíquota deve ser menor que 100.';
+    return '';
+  }
+  if(f.kind === 'text'){
+    if(cur.length > f.max) return `Use no máximo ${f.max} caracteres.`;
+    if(cur && f.re && !f.re.test(cur)) return f.reMsg;
+  }
+  return '';
+}
+
+function nfseRender(){
+  const box = document.getElementById('nfse-inputs');
+  if(!box || box.childElementCount) return;
+  box.innerHTML = NFSE_FIELDS.map(f => {
+    const id = 'nfse-f-' + f.k;
+    let input;
+    if(f.kind === 'bool'){
+      input = `<select class="field" id="${id}" onchange="nfseInput('${f.k}')"><option value="">Selecione</option><option value="true">Sim</option><option value="false">Não</option></select>`;
+    }else{
+      const mode = f.kind === 'rate' ? ' inputmode="decimal" autocomplete="off"' : '';
+      input = `<input class="field" id="${id}" type="text"${mode} maxlength="${f.kind === 'rate' ? 9 : f.max + 50}" oninput="nfseInput('${f.k}')">`;
+    }
+    const hint = f.hint || (f.kind === 'rate' ? NFSE_RATE_HINT : '');
+    return `<div class="field-group" id="nfse-g-${f.k}">
+      <label class="field-label" for="${id}">${apuEsc(f.label)}</label>
+      ${input}
+      ${f.counter ? `<div class="nfse-counter" id="nfse-c-${f.k}" aria-live="polite"></div>` : ''}
+      ${f.extra ? `<div class="nfse-off" id="nfse-off-${f.k}" style="display:none">Disponível depois que o suporte técnico ativar.</div>` : ''}
+      ${hint ? `<div class="field-hint" style="color:var(--ink)">${apuEsc(hint)}</div>` : ''}
+      <div class="field-error" id="nfse-e-${f.k}" role="alert"></div>
+    </div>`;
+  }).join('');
+}
+
+// Preenche a tela com a resposta do servidor ({ config, complete, missing, extra_fields_available, updated_at }).
+function nfseApply(n){
+  nfseRender();
+  nfseCfg = (n && n.config) || {};
+  nfseExtra = !!(n && n.extra_fields_available);
+  NFSE_FIELDS.forEach(f => {
+    const el = nfseEl(f.k); if(!el) return;
+    const v = nfseSrv(f);
+    el.value = f.kind === 'rate' ? v.replace('.', ',') : v;
+    el.disabled = !nfseActive(f);
+    const off = document.getElementById('nfse-off-' + f.k);
+    if(off) off.style.display = nfseActive(f) ? 'none' : 'block';
+    nfseFieldMsg(f.k, '');
+  });
+  const st = document.getElementById('nfse-status');
+  const missing = Array.isArray(n && n.missing) ? n.missing : [];
+  if(n && n.complete){
+    st.className = 'fiscal-missing ok';
+    st.textContent = '✓ Configuração completa';
+  }else{
+    st.className = 'fiscal-status err';
+    st.textContent = '⚠ Incompleta: falta ' + (missing.length ? missing.join(', ') : 'preencher dados');
+  }
+  const up = document.getElementById('nfse-updated');
+  const d = n && n.updated_at ? new Date(n.updated_at) : null;
+  up.textContent = d && !Number.isNaN(d.getTime())
+    ? 'Última alteração em ' + d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })
+    : 'Última alteração: ainda não houve.';
+  nfseRefresh();
+}
+// "missing" do servidor traz rótulos em português; cada um aponta para o campo da tela.
+const NFSE_MISSING_FIELD = {
+  'serviço municipal':'nfse_municipal_service_code',
+  'descrição do serviço':'nfse_service_description',
+  'retenção de ISS':'nfse_retain_iss',
+  'ISS':'nfse_iss_rate', 'PIS':'nfse_pis_rate', 'COFINS':'nfse_cofins_rate',
+  'CSLL':'nfse_csll_rate', 'INSS':'nfse_inss_rate', 'IR':'nfse_ir_rate',
+};
+
+// Botão Salvar só ativo se algo mudou; atualiza contador da descrição.
+function nfseRefresh(){
+  const desc = document.getElementById('nfse-c-nfse_service_description');
+  const dEl = nfseEl('nfse_service_description');
+  if(desc && dEl) desc.textContent = `${dEl.value.length} de 500 caracteres`;
+  const any = nfseCfg && NFSE_FIELDS.some(nfseChanged);
+  const btn = document.getElementById('btn-nfse-save');
+  if(btn) btn.disabled = !any || nfseBusy;
+  const no = document.getElementById('nfse-nochange');
+  if(no) no.style.display = any ? 'none' : 'block';
+}
+function nfseInput(k){
+  nfseFieldMsg(k, '');
+  const dEl = nfseEl('nfse_service_description');
+  if(dEl && /[\r\n]/.test(dEl.value)) dEl.value = dEl.value.replace(/[\r\n]+/g, ' ');
+  nfseRefresh();
+}
+
+async function nfseLoad(){
+  const loading = document.getElementById('nfse-loading');
+  const fields = document.getElementById('nfse-fields');
+  const lerr = document.getElementById('nfse-load-error');
+  setFormAlert('nfse-alert', '', '');
+  lerr.style.display = 'none';
+  fields.style.display = 'none';
+  loading.style.display = 'block';
+  try{
+    const res = await apiFetch('/api/admin/nfse-config');
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok || !data.nfse){
+      document.getElementById('nfse-load-error-msg').textContent = '⚠ ' + nfseErrText(data.error, 'Não foi possível carregar os dados fiscais.');
+      loading.style.display = 'none';
+      lerr.style.display = 'block';
+      return;
+    }
+    nfseApply(data.nfse);
+    loading.style.display = 'none';
+    fields.style.display = 'block';
+  }catch(e){
+    console.error('[nfseLoad] erro:', e);
+    document.getElementById('nfse-load-error-msg').textContent = '⚠ Não foi possível conectar ao servidor.';
+    loading.style.display = 'none';
+    lerr.style.display = 'block';
+  }
+}
+
+// "error" do servidor é texto para mostrar; se vier só um código (ex.: configuracao_incompleta), usa o texto de reserva.
+const nfseErrText = (err, fallback) => (typeof err === 'string' && err && !/^[a-z0-9_]+$/.test(err)) ? err : fallback;
+
+// "fields" do 400 pode vir como { campo: mensagem } ou lista de { field, message }.
+function nfseFieldErrors(fields){
+  const out = [];
+  const add = (k, m) => { if(k) out.push([k, Array.isArray(m) ? m.join(' ') : String(m == null ? '' : m)]); };
+  if(Array.isArray(fields)){
+    fields.forEach(it => {
+      if(it && typeof it === 'object') add(it.field || it.name || it.campo, it.message || it.error || it.msg || 'Valor inválido.');
+      else if(typeof it === 'string') add(it, 'Valor inválido.');
+    });
+  }else if(fields && typeof fields === 'object'){
+    Object.keys(fields).forEach(k => add(k, fields[k]));
+  }
+  return out;
+}
+
+async function nfseSubmit(e){
+  e.preventDefault();
+  if(nfseBusy || !nfseCfg) return;
+  setFormAlert('nfse-alert', '', '');
+  const changed = NFSE_FIELDS.filter(nfseChanged);
+  if(!changed.length) return;
+  // 1) validação local — nada é enviado se houver erro
+  let bad = null;
+  NFSE_FIELDS.forEach(f => nfseFieldMsg(f.k, ''));
+  changed.forEach(f => {
+    const m = nfseValidate(f);
+    if(m){ nfseFieldMsg(f.k, m); if(!bad) bad = f; }
+  });
+  const effCode = nfseCur(nfseDef('nfse_municipal_service_code'));
+  const effId = nfseCur(nfseDef('nfse_municipal_service_id'));
+  if(!effCode && !effId){
+    nfseFieldMsg('nfse_municipal_service_code', 'Informe o código ou o id do serviço.');
+    if(!bad) bad = nfseDef('nfse_municipal_service_code');
+  }
+  if(bad){
+    setFormAlert('nfse-alert', 'Corrija os campos indicados antes de salvar.', 'error');
+    const el = nfseEl(bad.k); if(el) el.focus();
+    return;
+  }
+  // 2) só os campos alterados
+  const payload = {};
+  changed.forEach(f => {
+    const v = nfseCur(f);
+    payload[f.k] = f.kind === 'bool' ? v === 'true' : f.kind === 'rate' ? nfseParseRate(v) : v;
+  });
+  // 3) confirmação
+  const ok = await confirmDialog({
+    titleId: 'nfse-dlg-title',
+    titleHtml: 'Salvar dados fiscais?',
+    bodyHtml: '<div style="font-size:13px;color:var(--ink);line-height:1.5">Vale para as próximas notas. Notas já agendadas não mudam.</div>',
+    confirmLabel: 'Salvar',
+    confirmCls: 'btn-laranja',
+  });
+  if(!ok) return;
+  nfseBusy = true;
+  const btn = document.getElementById('btn-nfse-save');
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+  try{
+    const res = await apiFetch('/api/admin/nfse-config', {
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if(res.ok && data.nfse){
+      nfseApply(data.nfse);
+      setFormAlert('nfse-alert', '✓ Salvo.', 'success');
+      showToast('✓ Dados fiscais da nota salvos');
+    }else if(res.status === 400){
+      const list = nfseFieldErrors(data.fields);
+      const extra = [];
+      list.forEach(([k, m]) => { if(nfseEl(k)) nfseFieldMsg(k, m || 'Valor inválido.'); else extra.push(m); });
+      setFormAlert('nfse-alert', 'Dados inválidos. Corrija os campos indicados.' + (extra.length ? ' ' + extra.join(' ') : ''), 'error');
+    }else if(res.status === 409){
+      const miss = Array.isArray(data.missing) ? data.missing : [];
+      miss.forEach(r => { const k = NFSE_MISSING_FIELD[r]; if(k && nfseEl(k)) nfseFieldMsg(k, 'Falta preencher.'); });
+      setFormAlert('nfse-alert', typeof data.error === 'string' && data.error ? data.error : 'Nada foi salvo: a configuração ficaria incompleta.', 'error');
+    }else{
+      setFormAlert('nfse-alert', nfseErrText(data.error, 'Não foi possível salvar os dados fiscais.') + ' O que você digitou foi mantido.', 'error');
+    }
+  }catch(err){
+    console.error('[nfseSubmit] erro:', err);
+    setFormAlert('nfse-alert', 'Não foi possível conectar ao servidor. O que você digitou foi mantido.', 'error');
+  }finally{
+    nfseBusy = false;
+    btn.textContent = 'Salvar';
+    nfseRefresh();
+  }
+}
+
+function nfseClear(){
+  nfseCfg = null; nfseExtra = true; nfseBusy = false;
+  const box = document.getElementById('nfse-inputs');
+  if(box) box.innerHTML = '';
+  setFormAlert('nfse-alert', '', '');
+  const f = document.getElementById('nfse-fields'); if(f) f.style.display = 'none';
 }
 
 // ── APURAÇÃO DO CUSTO INTERNO POR MENSAGEM (platform admin only) ──
