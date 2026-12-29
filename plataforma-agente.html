@@ -367,6 +367,16 @@ button.st-btn{cursor:pointer}
 .field-label{font-size:12px;font-weight:500;color:var(--muted);margin-bottom:5px}
 .field-hint{font-size:11px;color:var(--light);margin-top:4px}
 .field{width:100%;border:1px solid var(--border);border-radius:8px;padding:9px 13px;font-size:13px;font-family:inherit;outline:none;color:var(--ink);background:#fff;transition:border-color .15s}
+.fiscal-intro{font-size:13px;color:var(--ink);line-height:1.5;margin-bottom:14px}
+.fiscal-fieldset{border:0;margin:0;padding:0;min-width:0}
+.fiscal-fieldset:disabled .field{background:var(--bg);color:var(--muted)}
+.fiscal-tag{font-size:11px;font-weight:400;color:var(--muted);margin-left:4px}
+.fiscal-tag-req{font-weight:600;color:var(--ink)}
+.fiscal-status,.fiscal-missing{font-size:13px;line-height:1.5;border-radius:8px;padding:10px 12px;margin-bottom:14px;color:#152542;background:#D9E6F5;border:1px solid #DCE4E9}
+.fiscal-cep-msg{font-size:12px;color:var(--ink)}
+.fiscal-status.err{background:var(--red-l);color:#991B1B;border:2px solid var(--red)}
+.fiscal-missing.ok{background:var(--green-l);color:#065F46}
+@media(max-width:900px){#view-fiscal .field{font-size:16px;min-height:44px}#view-fiscal .btn{min-height:44px}}
 .field.invalid{border-color:var(--red)}
 .field-error{font-size:11px;color:var(--red);margin-top:4px;min-height:14px}
 #pricing-fields input[type=number]{-moz-appearance:textfield;appearance:textfield}
@@ -1309,13 +1319,17 @@ label.field-label{display:block}
 
     <!-- ══ DADOS FISCAIS (admin do próprio cliente — mesmo gate de Configurações) ══ -->
     <div class="view" id="view-fiscal">
+      <div class="fiscal-intro">Informe quem é a empresa ou a pessoa, o endereço e o contato financeiro. Com esses dados emitimos a sua nota fiscal.</div>
+      <div id="fiscal-status" class="fiscal-status" role="status" aria-live="polite" style="display:none"></div>
+      <div id="fiscal-missing" class="fiscal-missing" role="status" aria-live="polite" style="display:none"></div>
+      <fieldset id="fiscal-fieldset" class="fiscal-fieldset" disabled aria-busy="true">
       <div class="cfg-grid">
         <div>
           <div class="card" style="margin-bottom:16px">
             <div class="cfg-section">
               <div class="cfg-title">🧾 Identificação fiscal</div>
               <div class="field-group">
-                <div class="field-label">Tipo de pessoa</div>
+                <label class="field-label" for="fiscal-tipo-pessoa">Tipo de pessoa <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
                 <select class="field" id="fiscal-tipo-pessoa" onchange="applyFiscalTipoPessoa()">
                   <option value="">— não definido —</option>
                   <option value="PJ">Pessoa jurídica (PJ)</option>
@@ -1326,31 +1340,31 @@ label.field-label{display:block}
 
               <div id="fiscal-block-pj" hidden>
                 <div class="field-group">
-                  <div class="field-label">Razão social</div>
-                  <input class="field" id="fiscal-razao_social" type="text" autocomplete="off">
+                  <label class="field-label" for="fiscal-razao_social">Razão social <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                  <input class="field" id="fiscal-razao_social" type="text" autocomplete="organization" maxlength="150">
                 </div>
                 <div class="field-group">
-                  <div class="field-label">Nome fantasia</div>
-                  <input class="field" id="fiscal-nome_fantasia" type="text" autocomplete="off">
+                  <label class="field-label" for="fiscal-nome_fantasia">Nome fantasia <span class="fiscal-tag">opcional</span></label>
+                  <input class="field" id="fiscal-nome_fantasia" type="text" autocomplete="off" maxlength="150">
                 </div>
                 <div class="field-group">
-                  <div class="field-label">CNPJ</div>
-                  <input class="field" id="fiscal-cnpj" type="text" autocomplete="off">
+                  <label class="field-label" for="fiscal-cnpj">CNPJ <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                  <input class="field" id="fiscal-cnpj" type="text" autocomplete="off" autocapitalize="characters" placeholder="00.000.000/0000-00" oninput="fiscalMask(this)">
                 </div>
                 <div class="field-group">
-                  <div class="field-label">Inscrição estadual</div>
-                  <input class="field" id="fiscal-inscricao_estadual" type="text" autocomplete="off">
+                  <label class="field-label" for="fiscal-inscricao_estadual">Inscrição estadual <span class="fiscal-tag">opcional</span></label>
+                  <input class="field" id="fiscal-inscricao_estadual" type="text" autocomplete="off" maxlength="20">
                 </div>
               </div>
 
               <div id="fiscal-block-pf" hidden>
                 <div class="field-group">
-                  <div class="field-label">Nome completo</div>
-                  <input class="field" id="fiscal-nome_completo" type="text" autocomplete="off">
+                  <label class="field-label" for="fiscal-nome_completo">Nome completo <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                  <input class="field" id="fiscal-nome_completo" type="text" autocomplete="name" maxlength="150">
                 </div>
                 <div class="field-group">
-                  <div class="field-label">CPF</div>
-                  <input class="field" id="fiscal-cpf" type="text" autocomplete="off">
+                  <label class="field-label" for="fiscal-cpf">CPF <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                  <input class="field" id="fiscal-cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" oninput="fiscalMask(this)">
                 </div>
               </div>
             </div>
@@ -1362,32 +1376,35 @@ label.field-label{display:block}
             <div class="cfg-section">
               <div class="cfg-title">📍 Endereço fiscal</div>
               <div class="field-group">
-                <div class="field-label">CEP</div>
-                <input class="field" id="fiscal-fiscal_cep" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-fiscal_cep">CEP <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                <input class="field" id="fiscal-fiscal_cep" type="text" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" oninput="fiscalMask(this);fiscalCepLookup()">
+                <div id="fiscal-cep-msg" class="field-hint fiscal-cep-msg" role="status" aria-live="polite"></div>
               </div>
               <div class="field-group">
-                <div class="field-label">Logradouro</div>
-                <input class="field" id="fiscal-fiscal_logradouro" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-fiscal_logradouro">Logradouro <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                <input class="field" id="fiscal-fiscal_logradouro" type="text" autocomplete="address-line1" maxlength="150">
               </div>
               <div class="field-group">
-                <div class="field-label">Número</div>
-                <input class="field" id="fiscal-fiscal_numero" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-fiscal_numero">Número <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                <input class="field" id="fiscal-fiscal_numero" type="text" autocomplete="off" maxlength="20">
               </div>
               <div class="field-group">
-                <div class="field-label">Complemento</div>
-                <input class="field" id="fiscal-fiscal_complemento" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-fiscal_complemento">Complemento <span class="fiscal-tag">opcional</span></label>
+                <input class="field" id="fiscal-fiscal_complemento" type="text" autocomplete="address-line2" maxlength="60">
               </div>
               <div class="field-group">
-                <div class="field-label">Bairro</div>
-                <input class="field" id="fiscal-fiscal_bairro" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-fiscal_bairro">Bairro <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                <input class="field" id="fiscal-fiscal_bairro" type="text" autocomplete="off" maxlength="100">
               </div>
               <div class="field-group">
-                <div class="field-label">Cidade</div>
-                <input class="field" id="fiscal-fiscal_cidade" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-fiscal_cidade">Cidade <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                <input class="field" id="fiscal-fiscal_cidade" type="text" autocomplete="address-level2" maxlength="100">
               </div>
               <div class="field-group">
-                <div class="field-label">UF</div>
-                <input class="field" id="fiscal-fiscal_uf" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-fiscal_uf">UF <span class="fiscal-tag fiscal-tag-req">obrigatório para a nota</span></label>
+                <select class="field" id="fiscal-fiscal_uf" autocomplete="address-level1">
+                  <option value="">Selecione</option>
+                </select>
               </div>
             </div>
           </div>
@@ -1396,23 +1413,25 @@ label.field-label{display:block}
             <div class="cfg-section">
               <div class="cfg-title">💳 Contato financeiro</div>
               <div class="field-group">
-                <div class="field-label">E-mail financeiro</div>
-                <input class="field" id="fiscal-email_financeiro" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-email_financeiro">E-mail financeiro <span class="fiscal-tag">opcional</span></label>
+                <input class="field" id="fiscal-email_financeiro" type="email" inputmode="email" autocomplete="email" maxlength="150">
               </div>
               <div class="field-group">
-                <div class="field-label">Telefone financeiro</div>
-                <input class="field" id="fiscal-telefone_financeiro" type="text" autocomplete="off">
+                <label class="field-label" for="fiscal-telefone_financeiro">Telefone financeiro <span class="fiscal-tag">opcional</span></label>
+                <input class="field" id="fiscal-telefone_financeiro" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(11) 99999-9999" oninput="fiscalMask(this)">
               </div>
             </div>
           </div>
 
-          <div id="fiscal-alert" class="form-alert" style="display:none"></div>
-          <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px">
+          <div id="fiscal-alert" class="form-alert" style="display:none" role="alert"></div>
+          <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap">
             <span id="fiscal-updated-at" style="font-size:11px;color:var(--light)"></span>
-            <button class="btn btn-accent" id="btn-fiscal-save" onclick="saveFiscalToServer()">Salvar dados fiscais</button>
+            <button class="btn btn-accent" id="btn-fiscal-save" onclick="saveFiscalToServer()" disabled>Salvar dados fiscais</button>
           </div>
+          <div class="field-hint" style="text-align:right">Você pode salvar mesmo com campos faltando e completar depois.</div>
         </div>
       </div>
+      </fieldset>
     </div>
 
     <!-- ══ WHATSAPP (admin do próprio cliente — conexão do número do agente) ══ -->
@@ -5959,6 +5978,11 @@ async function rtUsageLoad(){
 // de identificação vão só do lado do tipo_pessoa selecionado no momento do save.
 // Nunca mandamos as chaves do outro lado — assim trocar de tipo e salvar não
 // dispara o 400 de "campo do tipo errado"; o backend zera o lado anterior sozinho.
+//
+// Segurança dos dados gravados: o PUT manda os campos vazios como "limpar". Por isso o formulário
+// só fica liberado (e o "Salvar" só funciona) depois que a carga deu certo. Enquanto carrega, ou se a
+// carga falhar, ele fica bloqueado, com aviso escrito e "Tentar de novo". Resposta de outra conta, de
+// uma carga anterior ou que chega depois de o cliente começar a digitar é descartada.
 const FISCAL_PJ_FIELDS = ['razao_social','nome_fantasia','cnpj','inscricao_estadual'];
 const FISCAL_PF_FIELDS = ['nome_completo','cpf'];
 const FISCAL_COMMON_FIELDS = [
@@ -5967,18 +5991,136 @@ const FISCAL_COMMON_FIELDS = [
   'email_financeiro','telefone_financeiro',
 ];
 const FISCAL_LABELS = {
+  tipo_pessoa:'Tipo de pessoa',
   razao_social:'Razão social', nome_fantasia:'Nome fantasia', cnpj:'CNPJ', inscricao_estadual:'Inscrição estadual',
   nome_completo:'Nome completo', cpf:'CPF',
   fiscal_cep:'CEP', fiscal_logradouro:'Logradouro', fiscal_numero:'Número', fiscal_complemento:'Complemento',
   fiscal_bairro:'Bairro', fiscal_cidade:'Cidade', fiscal_uf:'UF',
   email_financeiro:'E-mail financeiro', telefone_financeiro:'Telefone financeiro',
 };
+const FISCAL_UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+
+let fiscalState = 'idle';      // idle (sem carga) | loading | error | ready
+let fiscalOwner = null;        // id do usuário cujos dados estão no formulário
+let fiscalSeq = 0;             // só vale a resposta da última carga
+let fiscalEditGen = 0;         // sobe a cada edição do cliente (e a cada preenchimento por CEP)
+let fiscalDirty = false;       // há edição ainda não salva
+let fiscalSaving = false;
+let fiscalCepSeq = 0;          // só vale a última consulta de CEP
+
+function fiscalUid(){ return (currentUser && currentUser.id != null) ? currentUser.id : null; }
+function fiscalEl(k){ return document.getElementById('fiscal-'+k); }
 
 function fiscalFmtUpdatedAt(iso){
   if(!iso) return '';
   const d = new Date(iso);
   if(isNaN(d)) return '';
   return 'Atualizado em ' + d.toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+
+// ── Formatação ──
+function fiscalOnlyDigits(v, max){ return String(v ?? '').replace(/\D/g, '').slice(0, max); }
+// CNPJ novo: as 12 primeiras posições aceitam letras e números; os 2 dígitos verificadores são só números.
+function fiscalCnpjRaw(v){
+  let out = '';
+  for(const ch of String(v ?? '').toUpperCase()){
+    if(out.length >= 14) break;
+    if(out.length < 12 ? /[0-9A-Z]/.test(ch) : /[0-9]/.test(ch)) out += ch;
+  }
+  return out;
+}
+function fiscalFmtCnpj(v){
+  const r = fiscalCnpjRaw(v);
+  return r.slice(0,2) + (r.length > 2 ? '.' + r.slice(2,5) : '') + (r.length > 5 ? '.' + r.slice(5,8) : '')
+    + (r.length > 8 ? '/' + r.slice(8,12) : '') + (r.length > 12 ? '-' + r.slice(12) : '');
+}
+function fiscalFmtCpf(v){
+  const d = fiscalOnlyDigits(v, 11);
+  return d.slice(0,3) + (d.length > 3 ? '.' + d.slice(3,6) : '') + (d.length > 6 ? '.' + d.slice(6,9) : '') + (d.length > 9 ? '-' + d.slice(9) : '');
+}
+function fiscalFmtCep(v){
+  const d = fiscalOnlyDigits(v, 8);
+  return d.slice(0,5) + (d.length > 5 ? '-' + d.slice(5) : '');
+}
+function fiscalPhoneDigits(v){
+  let d = String(v ?? '').replace(/\D/g, '');
+  if(d.length > 11 && d.startsWith('55')) d = d.slice(2);   // +55 gravado antes
+  return d.slice(0, 11);
+}
+function fiscalFmtPhone(v){
+  const d = fiscalPhoneDigits(v);
+  if(!d) return '';
+  if(d.length <= 2) return '(' + d;
+  const rest = d.slice(2), cut = d.length > 10 ? 5 : 4;
+  return '(' + d.slice(0,2) + ') ' + (rest.length > cut ? rest.slice(0,cut) + '-' + rest.slice(cut) : rest);
+}
+const FISCAL_FORMATTERS = {
+  cnpj: fiscalFmtCnpj, cpf: fiscalFmtCpf, fiscal_cep: fiscalFmtCep, telefone_financeiro: fiscalFmtPhone,
+};
+function fiscalMask(el){
+  const k = el.id.replace(/^fiscal-/, '');
+  const fn = FISCAL_FORMATTERS[k];
+  if(!fn) return;
+  const v = fn(el.value);
+  if(v !== el.value) el.value = v;
+}
+
+// ── UF (lista das 27 siglas) ──
+function fiscalInitUf(){
+  const sel = fiscalEl('fiscal_uf');
+  if(!sel || sel.dataset.ready) return;
+  FISCAL_UFS.forEach(u => { const o = document.createElement('option'); o.value = u; o.textContent = u; sel.appendChild(o); });
+  sel.dataset.ready = '1';
+}
+function fiscalSetUf(v){
+  const sel = fiscalEl('fiscal_uf');
+  if(!sel) return;
+  fiscalInitUf();
+  sel.querySelectorAll('option[data-extra]').forEach(o => o.remove());
+  const u = String(v ?? '').trim().toUpperCase();
+  if(u && !FISCAL_UFS.includes(u)){   // valor antigo fora da lista: continua visível, o cliente escolhe a sigla certa
+    const o = document.createElement('option');
+    o.value = u; o.textContent = u + ' (sigla inválida, escolha uma da lista)'; o.dataset.extra = '1';
+    sel.appendChild(o);
+  }
+  sel.value = u;
+}
+
+// ── O que falta para a nota fiscal (sempre por escrito) ──
+function fiscalMissingList(){
+  const v = k => (fiscalEl(k)?.value || '').trim();
+  const miss = [];
+  const need = (label, ok, partial) => { if(!ok) miss.push(partial ? label + ' (incompleto)' : label); };
+  const tp = v('tipo-pessoa');
+  if(!tp) miss.push('Tipo de pessoa');
+  else if(tp === 'PJ'){
+    need('Razão social', v('razao_social') !== '');
+    const n = fiscalCnpjRaw(v('cnpj')).length;
+    need('CNPJ', n === 14, n > 0);
+  }else{
+    need('Nome completo', v('nome_completo') !== '');
+    const n = fiscalOnlyDigits(v('cpf'), 11).length;
+    need('CPF', n === 11, n > 0);
+  }
+  const c = fiscalOnlyDigits(v('fiscal_cep'), 8).length;
+  need('CEP', c === 8, c > 0);
+  need('Logradouro', v('fiscal_logradouro') !== '');
+  need('Número', v('fiscal_numero') !== '');
+  need('Bairro', v('fiscal_bairro') !== '');
+  need('Cidade', v('fiscal_cidade') !== '');
+  need('UF', v('fiscal_uf') !== '');
+  return miss;
+}
+function fiscalUpdateMissing(){
+  const box = document.getElementById('fiscal-missing');
+  if(!box) return;
+  if(fiscalState !== 'ready'){ box.style.display = 'none'; box.textContent = ''; return; }
+  const miss = fiscalMissingList();
+  box.className = 'fiscal-missing' + (miss.length ? '' : ' ok');
+  box.textContent = miss.length
+    ? 'Para emitir a nota fiscal ainda falta: ' + miss.join(', ') + '. Você pode salvar assim mesmo e completar depois.'
+    : '✓ Tudo o que a nota fiscal precisa está preenchido.';
+  box.style.display = 'block';
 }
 
 // Mostra o bloco de identificação do tipo escolhido e esconde o outro.
@@ -5988,83 +6130,265 @@ function applyFiscalTipoPessoa(){
   const pf = document.getElementById('fiscal-block-pf');
   if(pj) pj.hidden = tp !== 'PJ';
   if(pf) pf.hidden = tp !== 'PF';
+  fiscalUpdateMissing();
+}
+
+// ── Estado da tela: carregando / erro / pronto ──
+function fiscalSetState(st, detail){
+  fiscalState = st;
+  const fs = document.getElementById('fiscal-fieldset');
+  const btn = document.getElementById('btn-fiscal-save');
+  const box = document.getElementById('fiscal-status');
+  const ready = st === 'ready';
+  if(fs){ fs.disabled = !ready; fs.setAttribute('aria-busy', st === 'loading' ? 'true' : 'false'); }
+  if(btn && !btn.classList.contains('is-busy')) btn.disabled = !ready;
+  if(box){
+    box.textContent = '';
+    box.className = 'fiscal-status';
+    if(st === 'loading'){
+      box.textContent = 'Carregando os dados fiscais. O servidor pode levar até 1 minuto para acordar. O formulário fica bloqueado até os dados chegarem, para não apagar o que já está gravado.';
+      box.style.display = 'block';
+    }else if(st === 'error'){
+      box.classList.add('err');
+      box.appendChild(document.createTextNode('Não foi possível carregar os dados fiscais. ' + (detail || '') + ' O formulário fica bloqueado para não apagar o que já está gravado. '));
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn btn-accent btn-sm'; b.textContent = 'Tentar de novo';
+      b.onclick = fiscalRetry;
+      box.appendChild(document.createElement('br'));
+      box.appendChild(b);
+      box.style.display = 'block';
+    }else{
+      box.style.display = 'none';
+    }
+  }
+  fiscalUpdateMissing();
+}
+
+function fiscalFill(f){
+  const tp = fiscalEl('tipo-pessoa');
+  if(tp) tp.value = (f.tipo_pessoa === 'PJ' || f.tipo_pessoa === 'PF') ? f.tipo_pessoa : '';
+  [...FISCAL_PJ_FIELDS, ...FISCAL_PF_FIELDS, ...FISCAL_COMMON_FIELDS].forEach(k=>{
+    if(k === 'fiscal_uf'){ fiscalSetUf(f[k]); return; }
+    const el = fiscalEl(k);
+    if(!el) return;
+    const fn = FISCAL_FORMATTERS[k];
+    el.value = fn ? fn(f[k]) : (f[k] ?? '');
+  });
+  const upd = document.getElementById('fiscal-updated-at');
+  if(upd) upd.textContent = fiscalFmtUpdatedAt(f.fiscal_data_updated_at);
+  const cm = document.getElementById('fiscal-cep-msg');
+  if(cm) cm.textContent = '';
+  setFormAlert('fiscal-alert', '', '');
+  applyFiscalTipoPessoa();
 }
 
 // Zera o formulário (troca de tenant / logout).
 function clearFiscalForm(){
-  const tp = document.getElementById('fiscal-tipo-pessoa');
+  fiscalSeq++; fiscalCepSeq++;
+  fiscalOwner = null; fiscalDirty = false; fiscalSaving = false;
+  const tp = fiscalEl('tipo-pessoa');
   if(tp) tp.value = '';
   [...FISCAL_PJ_FIELDS, ...FISCAL_PF_FIELDS, ...FISCAL_COMMON_FIELDS].forEach(f=>{
-    const el = document.getElementById('fiscal-'+f);
+    if(f === 'fiscal_uf'){ fiscalSetUf(''); return; }
+    const el = fiscalEl(f);
     if(el) el.value = '';
   });
-  applyFiscalTipoPessoa();
+  const cm = document.getElementById('fiscal-cep-msg');
+  if(cm) cm.textContent = '';
   setFormAlert('fiscal-alert', '', '');
   const upd = document.getElementById('fiscal-updated-at');
   if(upd) upd.textContent = '';
+  fiscalSetState('idle');
+  applyFiscalTipoPessoa();
 }
 
-async function loadFiscalFromServer(){
+// Carga. soft=true: atualização em segundo plano com o formulário já liberado; só preenche se o cliente
+// não editou nada desde `gen` e falha em silêncio (o que está na tela continua).
+async function fiscalFetch(soft, gen){
+  const uid = fiscalUid();
+  if(uid == null) return;
+  const my = ++fiscalSeq;
+  const gen0 = gen === undefined ? fiscalEditGen : gen;
+  if(!soft) fiscalSetState('loading');
+  const stale = () => my !== fiscalSeq || uid !== fiscalUid();
   try{
     const res = await apiFetch('/api/client-fiscal');
-    if(!res.ok) throw new Error(`Erro ${res.status}`);
-    const { fiscal } = await res.json();
-    const f = fiscal || {};
-    const tp = document.getElementById('fiscal-tipo-pessoa');
-    if(tp) tp.value = (f.tipo_pessoa === 'PJ' || f.tipo_pessoa === 'PF') ? f.tipo_pessoa : '';
-    [...FISCAL_PJ_FIELDS, ...FISCAL_PF_FIELDS, ...FISCAL_COMMON_FIELDS].forEach(k=>{
-      const el = document.getElementById('fiscal-'+k);
-      if(el) el.value = f[k] ?? '';
-    });
-    applyFiscalTipoPessoa();
-    const upd = document.getElementById('fiscal-updated-at');
-    if(upd) upd.textContent = fiscalFmtUpdatedAt(f.fiscal_data_updated_at);
-    setFormAlert('fiscal-alert', '', '');
+    if(stale()) return;
+    if(!res.ok){
+      const err = new Error('http'); err.status = res.status; throw err;
+    }
+    const body = await res.json();
+    if(stale()) return;
+    if(soft){
+      if(fiscalState !== 'ready' || fiscalOwner !== uid || fiscalEditGen !== gen0 || fiscalSaving) return;
+    }
+    fiscalFill((body && body.fiscal) || {});
+    fiscalOwner = uid;
+    fiscalDirty = false;
+    fiscalSetState('ready');
   }catch(e){
     console.error('[loadFiscalFromServer] erro:', e);
-    // Silencioso, igual loadSettingsFromServer — o que já está na tela permanece.
+    if(stale() || soft) return;
+    const detail = e && e.status === 403 ? 'Você não tem permissão para ver estes dados.'
+      : e && e.status ? 'O servidor respondeu com erro ' + e.status + '.'
+      : 'Não foi possível conectar ao servidor.';
+    fiscalSetState('error', detail);
   }
+}
+function fiscalRetry(){ fiscalFetch(false); }
+
+// Chamada ao abrir a aba.
+async function loadFiscalFromServer(){
+  if(fiscalUid() == null) return;
+  if(fiscalState === 'loading') return;                                   // já carregando
+  if(fiscalState === 'ready' && fiscalOwner === fiscalUid()){
+    if(fiscalDirty || fiscalSaving) return;                               // não passa por cima do que o cliente digitou
+    return fiscalFetch(true);
+  }
+  return fiscalFetch(false);
+}
+
+// ── CEP: preenche logradouro, bairro, cidade e UF (ViaCEP, gratuito). Se falhar, o preenchimento manual segue valendo. ──
+async function fiscalCepLookup(){
+  const msg = document.getElementById('fiscal-cep-msg');
+  const cep = fiscalOnlyDigits(fiscalEl('fiscal_cep')?.value, 8);
+  const my = ++fiscalCepSeq;
+  if(msg) msg.textContent = '';
+  if(cep.length < 8 || fiscalState !== 'ready') return;
+  const uid = fiscalUid();
+  const stale = () => my !== fiscalCepSeq || uid !== fiscalUid() || fiscalState !== 'ready' || fiscalOnlyDigits(fiscalEl('fiscal_cep')?.value, 8) !== cep;
+  if(msg) msg.textContent = 'Buscando o endereço pelo CEP…';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  let data = null;
+  try{
+    const r = await fetch('https://viacep.com.br/ws/' + cep + '/json/', { signal: ctl.signal });
+    if(!r.ok) throw new Error('http ' + r.status);
+    data = await r.json();
+  }catch(e){
+    clearTimeout(timer);
+    if(stale()) return;
+    if(msg) msg.textContent = 'Não foi possível buscar o endereço pelo CEP. Logradouro, bairro, cidade e UF podem ser do CEP anterior: confira e preencha à mão.';
+    return;
+  }
+  clearTimeout(timer);
+  if(stale()) return;
+  if(!data || data.erro){
+    if(msg) msg.textContent = 'CEP não encontrado. Logradouro, bairro, cidade e UF podem ser do CEP anterior: confira o número do CEP ou preencha à mão.';
+    return;
+  }
+  // O endereço nunca mistura dois CEPs: logradouro, bairro, cidade e UF são SEMPRE trocados pelos do novo CEP.
+  // O que o serviço não trouxe (CEP geral de cidade) fica vazio para o cliente preencher. Número e complemento não são tocados.
+  const put = (k, val) => { const el = fiscalEl(k); if(el) el.value = String(val || '').trim(); };
+  put('fiscal_logradouro', data.logradouro);
+  put('fiscal_bairro', data.bairro);
+  put('fiscal_cidade', data.localidade);
+  const uf = String(data.uf || '').trim().toUpperCase();
+  fiscalSetUf(FISCAL_UFS.includes(uf) ? uf : '');
+  fiscalEditGen++; fiscalDirty = true;
+  fiscalUpdateMissing();
+  const vazios = [];
+  if(!fiscalEl('fiscal_logradouro').value) vazios.push('Logradouro');
+  if(!fiscalEl('fiscal_bairro').value) vazios.push('Bairro');
+  if(!fiscalEl('fiscal_cidade').value) vazios.push('Cidade');
+  if(!fiscalEl('fiscal_uf').value) vazios.push('UF');
+  if(msg) msg.textContent = vazios.length
+    ? 'O serviço de CEP não trouxe: ' + vazios.join(', ') + '. Esse CEP pode ser geral da cidade. Preencha ' + (vazios.length > 1 ? 'esses campos' : 'esse campo') + ' à mão. Número e complemento foram mantidos.'
+    : 'Endereço preenchido pelo CEP. Confira e informe o número.';
+}
+
+// ── Mensagens de erro do servidor: troca nomes internos (fiscal_uf) pelo nome que aparece no formulário ──
+function fiscalFriendlyText(t){
+  let out = String(t ?? '');
+  Object.keys(FISCAL_LABELS).sort((a,b) => b.length - a.length).forEach(k => {
+    out = out.replace(new RegExp('(?<![A-Za-z0-9_])' + k + '(?![A-Za-z0-9_])', 'gi'), FISCAL_LABELS[k]);
+  });
+  return out;
+}
+function fiscalErrorText(data){
+  const parts = [];
+  const add = (x) => { if(typeof x === 'string' && x.trim()) parts.push(fiscalFriendlyText(x.trim())); };
+  if(data && typeof data === 'object'){
+    add(data.error); add(data.message);
+    ['details','errors','fields'].forEach(key => {
+      const d = data[key];
+      if(Array.isArray(d)) d.forEach(x => add(typeof x === 'string' ? x : (x && (x.message || x.error))));
+      else if(d && typeof d === 'object') Object.entries(d).forEach(([k, x]) => {
+        const label = FISCAL_LABELS[k] || fiscalFriendlyText(k);
+        const m = Array.isArray(x) ? x.join(' ') : x;
+        if(typeof m === 'string' && m.trim()) parts.push(label + ': ' + fiscalFriendlyText(m.trim()));
+      });
+    });
+  }
+  return [...new Set(parts)].join(' ') || 'Não foi possível salvar os dados fiscais.';
 }
 
 async function saveFiscalToServer(){
-  const tpEl = document.getElementById('fiscal-tipo-pessoa');
-  const tipo_pessoa = tpEl ? tpEl.value : '';
+  if(fiscalState !== 'ready' || fiscalOwner !== fiscalUid()){
+    showToast('Aguarde os dados fiscais carregarem antes de salvar.');
+    return;
+  }
+  const uid = fiscalUid();
+  const startGen = fiscalEditGen;
+  const tipo_pessoa = fiscalEl('tipo-pessoa')?.value || '';
   const val = k => {
-    const el = document.getElementById('fiscal-'+k);
+    const el = fiscalEl(k);
     return el ? el.value.trim() : '';
   };
+  // Formatação só na tela: o servidor recebe CNPJ (letras permitidas), CPF, CEP e telefone sem pontuação.
+  const clean = {
+    cnpj: v => fiscalCnpjRaw(v), cpf: v => fiscalOnlyDigits(v, 11),
+    fiscal_cep: v => fiscalOnlyDigits(v, 8), telefone_financeiro: v => fiscalPhoneDigits(v),
+  };
+  const get = k => clean[k] ? clean[k](val(k)) : val(k);
 
   // tipo_pessoa: '' na UI → null (limpa). Campos comuns sempre; identificação só
   // do lado ativo — string vazia limpa o campo, conforme o contrato.
   const payload = { tipo_pessoa: tipo_pessoa === '' ? null : tipo_pessoa };
-  FISCAL_COMMON_FIELDS.forEach(k => { payload[k] = val(k); });
-  if(tipo_pessoa === 'PJ') FISCAL_PJ_FIELDS.forEach(k => { payload[k] = val(k); });
-  if(tipo_pessoa === 'PF') FISCAL_PF_FIELDS.forEach(k => { payload[k] = val(k); });
+  FISCAL_COMMON_FIELDS.forEach(k => { payload[k] = get(k); });
+  if(tipo_pessoa === 'PJ') FISCAL_PJ_FIELDS.forEach(k => { payload[k] = get(k); });
+  if(tipo_pessoa === 'PF') FISCAL_PF_FIELDS.forEach(k => { payload[k] = get(k); });
 
-  const btn = document.getElementById('btn-fiscal-save');
   setFormAlert('fiscal-alert', '', '');
-  if(btn){ btn.disabled = true; btn.textContent = 'Salvando...'; }
+  fiscalSaving = true;
   try{
-    const res = await apiFetch('/api/client-fiscal', {
-      method:'PUT',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(payload)
+    await withBusy('fiscal-save', document.getElementById('btn-fiscal-save'), 'Salvando…', async () => {
+      try{
+        const res = await apiFetch('/api/client-fiscal', {
+          method:'PUT',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(()=>({}));
+        if(uid !== fiscalUid()) return;   // outra conta entrou durante o envio
+        if(!res.ok){
+          setFormAlert('fiscal-alert', fiscalErrorText(data), 'error');
+          document.getElementById('fiscal-alert')?.scrollIntoView({ block:'nearest' });
+          return;
+        }
+        showToast('✓ Dados fiscais salvos');
+        fiscalDirty = fiscalEditGen !== startGen;   // quem digitou durante o envio continua com edição pendente
+        fiscalSaving = false;
+        // Recarrega pra refletir a normalização do backend; não passa por cima do que foi digitado depois do envio.
+        await fiscalFetch(true, startGen);
+      }catch(e){
+        console.error('[saveFiscalToServer] erro:', e);
+        if(uid === fiscalUid()) setFormAlert('fiscal-alert', 'Não foi possível conectar ao servidor.', 'error');
+      }
     });
-    const data = await res.json().catch(()=>({}));
-    if(!res.ok){
-      setFormAlert('fiscal-alert', data.error || 'Não foi possível salvar os dados fiscais.', 'error');
-      return;
-    }
-    showToast('✓ Dados fiscais salvos');
-    // Recarrega pra refletir a normalização do backend (ex.: lado anterior zerado).
-    await loadFiscalFromServer();
-  }catch(e){
-    console.error('[saveFiscalToServer] erro:', e);
-    setFormAlert('fiscal-alert', 'Não foi possível conectar ao servidor.', 'error');
   }finally{
-    if(btn){ btn.disabled = false; btn.textContent = 'Salvar dados fiscais'; }
+    fiscalSaving = false;
   }
 }
+
+fiscalInitUf();
+(function(){
+  const v = document.getElementById('view-fiscal');
+  if(!v) return;
+  const edited = () => { fiscalEditGen++; fiscalDirty = true; fiscalUpdateMissing(); };
+  v.addEventListener('input', edited);
+  v.addEventListener('change', edited);
+})();
 
 // ── TEST CHAT ──
 let testHistory=[], testTyping=false;
