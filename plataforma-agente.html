@@ -451,6 +451,31 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .p3-btn{min-height:40px}
 .p3-input{min-height:40px}
 .p3-note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
+/* Horário de funcionamento e feriados (Configurações) */
+.bh-sub{font-size:13px;font-weight:700;color:var(--ink);margin:20px 0 8px}
+.bh-day{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.bh-day-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.bh-day-name{font-weight:700;font-size:13px}
+.bh-mode{width:auto;min-width:150px;min-height:40px}
+.bh-per{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin-top:8px}
+.bh-per-lbl{flex-basis:100%;font-size:12px;color:var(--muted);font-weight:600}
+.bh-t{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.bh-t .field{min-height:40px;width:130px}
+.bh-closed{font-size:12px;color:var(--muted);margin-top:6px}
+.bh-err{font-size:12px;color:var(--red);margin-top:6px;font-weight:600;overflow-wrap:anywhere}
+.bh-years{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.bh-year{min-height:40px}
+.bh-year.on{border-width:2px;font-weight:700}
+.bh-hol{list-style:none;margin:0 0 10px;padding:0}
+.bh-hol-item{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.bh-hol-main{font-size:13px;overflow-wrap:anywhere}
+.bh-hol-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.bh-hol-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.bh-hol-actions .btn,.bh-add .btn,.bh-state-row .btn{min-height:40px}
+.bh-aff{margin-top:8px;margin-bottom:0}
+.bh-aff ul{margin:6px 0 0;padding-left:18px;font-weight:400;line-height:1.5}
+.bh-add{border:1px solid var(--border);border-radius:8px;padding:12px;margin-top:8px}
+.bh-state-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:10px}
 .kb-btns{display:flex;flex-direction:column;gap:8px;flex-shrink:0}
 .kb-btns .btn[hidden],.kb-replaced[hidden],.template-desc[hidden]{display:none}
 .kb-replaced{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--amber-l);color:#92400E;border:2px solid var(--amber);border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;font-weight:600;line-height:1.45}
@@ -1031,6 +1056,7 @@ label.field-label{display:block}
             <button type="button" class="btn btn-ghost p3-btn" onclick="setTab('testar')">Ir para Testar agente</button>
           </div>
           <div class="p3-msg err" id="kb-ready-msg" role="alert" hidden></div>
+              <div class="p3-row" id="kb-ready-hours-row" style="margin-top:8px" hidden><button type="button" class="btn btn-accent p3-btn" onclick="bhOpenFromChecklist()">Ir para Horário de funcionamento</button></div>
         </div>
       </div>
 
@@ -1275,6 +1301,27 @@ label.field-label{display:block}
           </div>
         </div>
       </div>
+      <!-- Horário de funcionamento e feriados (só Administrador do cliente; /api/business-calendar) -->
+      <div class="admin-only">
+        <div class="card" id="bh-card" style="margin-bottom:16px;display:none">
+          <div class="cfg-section">
+            <div class="cfg-title" id="bh-title" tabindex="-1">🕒 Horário de funcionamento</div>
+            <div class="p3-state" id="bh-state" role="status"></div>
+            <div id="bh-load"></div>
+            <div id="bh-body" hidden>
+              <div class="field-hint" id="bh-intro" style="margin:0 0 10px"></div>
+              <div id="bh-hours"></div>
+              <div class="field-hint" id="bh-dirty" role="status" hidden>Há alterações no horário que ainda não foram salvas.</div>
+              <div class="p3-row" style="margin-top:10px">
+                <button type="button" class="btn btn-accent p3-btn" id="bh-hours-save" onclick="bhSaveHours(this)">Salvar horário</button>
+              </div>
+              <div class="p3-msg" id="bh-hours-msg" role="alert" hidden></div>
+              <div class="bh-sub" id="bh-hol-title">Feriados e datas especiais</div>
+              <div id="bh-hol"></div>
+            </div>
+          </div>
+        </div>
+      </div>
       <!-- Valor da consulta (só administrador; aparece quando o backend manda consultation_price_mode) -->
       <div class="card" id="price-card" style="margin-bottom:16px;display:none">
         <div class="cfg-section">
@@ -1290,7 +1337,7 @@ label.field-label{display:block}
               <div class="field-group">
                 <label class="field-label" for="cfg-agent-name">Nome do agente (opcional)</label>
                 <input class="field" id="cfg-agent-name" type="text" maxlength="60" autocomplete="off" placeholder="Ex: Bia, Max, Ana..." aria-describedby="cfg-agent-name-hint">
-                <div class="field-hint" id="cfg-agent-name-hint">Este é o nome que aparece nas conversas com seus clientes. Pode ficar em branco: nesse caso, o agente aparece como “Assistente virtual”.</div>
+                <div class="field-hint" id="cfg-agent-name-hint">Este é o nome que aparece nas conversas com seus clientes. Pode ficar em branco: nesse caso, o agente se apresenta como o atendimento da empresa.</div>
               </div>
               <div class="field-group">
                 <label class="field-label" for="cfg-tone">Tom de comunicação</label>
@@ -1560,6 +1607,7 @@ label.field-label{display:block}
                 <button type="button" class="btn btn-accent p3-btn" id="test-ready-btn" onclick="kbConfirmReady(this)">Testei meu agente e está pronto</button>
               </div>
               <div class="p3-msg err" id="test-ready-msg" role="alert" hidden></div>
+              <div class="p3-row" id="test-ready-hours-row" style="margin-top:8px" hidden><button type="button" class="btn btn-accent p3-btn" onclick="bhOpenFromChecklist()">Ir para Horário de funcionamento</button></div>
             </div>
           </div>
         </div>
@@ -1569,7 +1617,7 @@ label.field-label{display:block}
             <div class="phone-header">
               <div class="ph-av"><img src="robo3d-200.webp" width="142" height="200" alt="Robô da Convert IA"></div>
               <div>
-                <div class="ph-name" id="agent-name-display">Assistente virtual</div>
+                <div class="ph-name" id="agent-name-display">Atendimento da empresa</div>
                 <div class="ph-status" id="test-status">online agora</div>
               </div>
               <div class="ph-badge">TESTE</div>
@@ -3159,6 +3207,7 @@ function resetTenantState(){
   kbReset();
   cfgStatusReset();
   bnReset();
+  bhReset();
   profContractedLimit = null;
   profActiveCount = null;
   colabContractedLimit = null;
@@ -3453,7 +3502,7 @@ function setTab(id, navEl, tabEl){
   if(id==='conversas'){ loadConversationsFromServer(); cvRenderBlock(true); cvRenderScreen(); handoffPollSoon(); if(cv) cvPoll(); }
   if(id==='testar') kbReadyRender();
   if(id==='conhecimento'){ loadKnowledgeFromServer(); loadKbTemplate(); }
-  if(id==='config'){ bnLoad(); if(currentUser?.role === 'admin'){ loadProfessionalsFromServer(); rtUsageLoad(); } }
+  if(id==='config'){ bnLoad(); if(currentUser?.role === 'admin'){ loadProfessionalsFromServer(); rtUsageLoad(); bhLoad(); } }
   if(id==='fiscal') loadFiscalFromServer();
   if(id==='profissionais') loadProfessionalsFromServer();
   if(id==='agendamentos') openAgendaTab();
@@ -3537,6 +3586,7 @@ let kbWordTotal = null;  // total de palavras informado pelo servidor (word_coun
 let kbReadyAt = null;    // knowledge_ready_at: quando o cliente confirmou "Testei meu agente e está pronto" (null = ainda não)
 let kbReadyKnown = false;   // o servidor mandou o campo knowledge_ready_at; sem ele, o cartão de confirmação não aparece
 let kbReadyHidden = false;  // 409 nao_se_aplica (instalação de vendas): o cartão some
+let kbReadyHoursLink = false;   // o erro mostrado é horario_funcionamento_pendente: oferece ir à caixa de horário
 let kbReadyMsg = '';        // erro da última confirmação, em texto
 let kbReadyFocus = false;   // veio do requisito "confirmar agente pronto": levar até o botão assim que o cartão aparecer
 let kbReadyGen = 0;         // muda no logout: descarta resposta de outro login
@@ -3614,12 +3664,13 @@ function updateWordCounter(){
 
 // ── Confirmação "Testei meu agente e está pronto" ──
 // GET /api/knowledge traz knowledge_ready_at (null = ainda não confirmou). POST /api/knowledge/ready confirma.
-// Erros: 409 documento_exemplo, 409 base_vazia, 409 nao_se_aplica (instalação de vendas: sem botão), 503 migracao_pendente.
+// Erros: 409 horario_funcionamento_pendente (mostra a mensagem e leva à caixa de horário), 409 documento_exemplo, 409 base_vazia, 409 nao_se_aplica (instalação de vendas: sem botão), 503 migracao_pendente.
 // O texto do erro vem do servidor (campo error); estes são só o plano B.
 const KB_READY_FALLBACK = {
   documento_exemplo: 'O seu documento ainda é o texto de exemplo, sem nenhuma alteração. Escreva com os dados do seu consultório, envie o arquivo e confirme de novo.',
   base_vazia: 'Você ainda não tem um documento ativo com informações suficientes. Envie um arquivo com os dados do seu consultório e confirme de novo.',
   nao_se_aplica: 'Esta confirmação não se aplica a esta conta.',
+  horario_funcionamento_pendente: 'Falta informar o horário de funcionamento da empresa. Preencha a caixa Horário de funcionamento, em Configurações, e confirme de novo.',
   migracao_pendente: 'O sistema está em atualização. Tente de novo em alguns minutos.',
 };
 function kbReadyWhen(iso){
@@ -3645,6 +3696,8 @@ function kbReadyRender(){
     btn.hidden = done;
     msg.hidden = !kbReadyMsg;
     msg.textContent = kbReadyMsg;
+    const hrow = document.getElementById(pref + '-hours-row');
+    if(hrow) hrow.hidden = !kbReadyMsg || !kbReadyHoursLink;
     if(pref === 'kb-ready' && kbReadyFocus){
       kbReadyFocus = false;
       card.scrollIntoView({ block:'start' });
@@ -3662,7 +3715,7 @@ function kbConfirmReady(btn){
 }
 async function kbConfirmReadyWork(){
   const gen = kbReadyGen;
-  kbReadyMsg = '';
+  kbReadyMsg = ''; kbReadyHoursLink = false;
   kbReadyRender();
   try{
     const res = await apiFetch('/api/knowledge/ready', { method:'POST' });
@@ -3679,6 +3732,7 @@ async function kbConfirmReadyWork(){
         return;
       }
       kbReadyMsg = text;
+      kbReadyHoursLink = res.status === 409 && code === 'horario_funcionamento_pendente';
       kbReadyRender();
       return;
     }
@@ -3822,7 +3876,7 @@ function kbReset(){
   kbReadyAt = null;
   kbReadyKnown = false;
   kbReadyHidden = false;
-  kbReadyMsg = '';
+  kbReadyMsg = ''; kbReadyHoursLink = false;
   kbReadyFocus = false;
   kbUploadMsgSet('');
   kbState = 'loading';
@@ -4552,8 +4606,527 @@ async function loadOwnActivation(){
       abrir_transferencia: () => { setTab('config'); document.getElementById('hc-card')?.scrollIntoView({ block: 'start' }); },
       // O quadro "Valor da consulta" fica na aba Configurações.
       abrir_valor_consulta: () => priceGoToCard(),
+      // A caixa "Horário de funcionamento" fica na aba Configurações.
+      abrir_horario_funcionamento: bhOpenFromChecklist,
     },
   });
+}
+
+// ── HORÁRIO DE FUNCIONAMENTO E FERIADOS (só Administrador do cliente) ──
+// /api/business-calendar (403 somente_admin; 503 migracao_pendente). Erros vêm como { error, code }: a mensagem "error" é mostrada.
+//   GET /status → { hours:{configured,status}, holidays:{status,pending_years,confirmed_years,offered_years}, closed_dates_count }
+//   GET /hours  → { configured, hours:{seg..dom:[{inicio,fim}]}, timezone, updated_at }
+//   PUT /hours  { hours:{seg,ter,qua,qui,sex,sab,dom} } (7 dias; [] = fechado; até 2 períodos; ao menos 1 dia aberto)
+//               400 horario_invalido com details:[{dia,indice,code,message}]
+//   GET /holidays?year=AAAA → { year,status,pending,closed_by_default_note,items:[{date,label,kind,closed,custom,removable,affected_appointments?}] }
+//   POST /holidays {date,label} | PUT /holidays/:date {closed} | DELETE /holidays/:date | POST /holidays/confirm {year}
+//   Ao fechar ou acrescentar uma data a resposta traz affected_appointments e warning: nada é cancelado nem enviado.
+const BH_DAYS = [['seg','Segunda-feira'],['ter','Terça-feira'],['qua','Quarta-feira'],['qui','Quinta-feira'],['sex','Sexta-feira'],['sab','Sábado'],['dom','Domingo']];
+const BH_WEEKDAYS = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+const BH_LABEL_MAX = 60;
+const BH_PENDING_TEXT = 'Pendente: marque e acrescente os feriados da sua empresa e depois conclua a lista.';
+const BH_DONE_TEXT = 'Lista de feriados concluída.';
+const BH_FALLBACK = {
+  somente_admin: 'Só o administrador da empresa pode alterar o horário de funcionamento.',
+  migracao_pendente: 'O sistema está em atualização. Tente de novo em alguns minutos.',
+  horario_invalido: 'Confira o horário de cada dia.',
+  erro_interno: 'Erro interno. Tente de novo; se persistir, fale com o suporte.',
+};
+let bhGen = 0;                         // descarta resposta atrasada (inclusive de outro login)
+let bhPromise = Promise.resolve();
+let bh = bhFresh();
+function bhFresh(){
+  return { shown:false, loading:false, loadErr:'', configured:false, tz:'', draft:null, dirty:false, dayErr:{}, hoursMsg:null,
+    status:null, years:[], year:null, hol:{}, affected:{}, holMsg:null, addOpen:false, add:{ date:'', label:'', err:'' } };
+}
+function bhReset(){
+  bhGen++;
+  bh = bhFresh();
+  bhPromise = Promise.resolve();
+  const card = document.getElementById('bh-card');
+  if(card) card.style.display = 'none';
+  ['bh-hours','bh-hol','bh-load','bh-state'].forEach(id => { const el = document.getElementById(id); if(el) el.textContent = ''; });
+}
+function bhErrText(status, data, plano){
+  if(data && typeof data.error === 'string' && data.error.trim()) return data.error.trim();
+  const code = data && typeof data.code === 'string' ? data.code : '';
+  if(BH_FALLBACK[code]) return BH_FALLBACK[code];
+  if(status === 429) return 'Muitas requisições em pouco tempo. Aguarde um minuto e tente de novo.';
+  return plano || `Não foi possível concluir agora (erro ${status}). Tente de novo em instantes.`;
+}
+function bhDraftFrom(hours){
+  const d = {};
+  BH_DAYS.forEach(([k]) => {
+    const arr = hours && Array.isArray(hours[k]) ? hours[k] : [];
+    const p = arr.slice(0, 2).map(x => ({ inicio: String(x && x.inicio || ''), fim: String(x && x.fim || '') }));
+    const mode = p.length >= 2 ? 'dois' : p.length === 1 ? 'um' : 'fechado';
+    while(p.length < 2) p.push({ inicio:'', fim:'' });
+    d[k] = { mode, p };
+  });
+  return d;
+}
+function bhFmtDate(key){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+  if(!m) return String(key || '');
+  const wd = BH_WEEKDAYS[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()];
+  return `${m[3]}/${m[2]}/${m[1]} (${wd})`;
+}
+function bhFmtHour(iso){
+  const d = new Date(iso);
+  return !iso || isNaN(d) ? '' : d.toLocaleTimeString('pt-BR', { timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit' });
+}
+function bhPendingYears(){
+  const y = bh.years.filter(a => bh.hol[a] && typeof bh.hol[a].pending === 'boolean' ? bh.hol[a].pending : (bh.status?.holidays?.pending_years || []).map(Number).includes(a));
+  return y;
+}
+
+function bhLoad(){
+  if(currentUser?.role !== 'admin') return bhPromise;
+  const gen = ++bhGen;
+  bhPromise = (async () => {
+    bh.shown = true; bh.loading = true; bh.loadErr = ''; bh.affected = {};
+    bhPaintAll();
+    try{
+      const [rs, rh] = await Promise.all([
+        apiFetch('/api/business-calendar/status', { quiet:true }),
+        apiFetch('/api/business-calendar/hours', { quiet:true }),
+      ]);
+      const ds = await rs.json().catch(() => ({}));
+      const dh = await rh.json().catch(() => ({}));
+      if(gen !== bhGen) return;
+      const bad = !rs.ok ? [rs, ds] : !rh.ok ? [rh, dh] : null;
+      if(bad){
+        bh.loading = false;
+        if(bad[0].status === 401) return;
+        if(bad[0].status === 403 && bad[1] && bad[1].code === 'somente_admin'){ bh.shown = false; bhPaintAll(); return; }
+        bh.loadErr = bhErrText(bad[0].status, bad[1], 'Não foi possível carregar o horário de funcionamento.');
+        bhPaintAll();
+        return;
+      }
+      bh.status = ds;
+      bh.configured = dh.configured === true;
+      bh.tz = typeof dh.timezone === 'string' ? dh.timezone : '';
+      if(!bh.dirty || !bh.draft){ bh.draft = bhDraftFrom(dh.hours); bh.dirty = false; }
+      const offered = Array.isArray(ds.holidays && ds.holidays.offered_years) ? ds.holidays.offered_years.map(Number).filter(Number.isFinite) : [];
+      bh.years = offered.length ? offered : [Number(handoffBrtToday().slice(0, 4))];
+      const thisYear = Number(handoffBrtToday().slice(0, 4));
+      if(!bh.years.includes(bh.year)) bh.year = bh.years.includes(thisYear) ? thisYear : bh.years[0];
+      bh.loading = false;
+      bhPaintAll();
+      await Promise.all(bh.years.map(y => bhLoadYear(y, gen)));
+    }catch(e){
+      console.error('[bhLoad] erro:', e);
+      if(gen !== bhGen) return;
+      bh.loading = false;
+      bh.loadErr = 'Não foi possível conectar ao servidor.';
+      bhPaintAll();
+    }
+  })();
+  return bhPromise;
+}
+async function bhLoadYear(y, gen){
+  const h = bh.hol[y] = bh.hol[y] || {};
+  const tok = h.tok = (h.tok || 0) + 1;
+  h.loading = true; h.err = '';
+  bhPaintHol();
+  try{
+    const res = await apiFetch(`/api/business-calendar/holidays?year=${encodeURIComponent(y)}`, { quiet:true });
+    const d = await res.json().catch(() => ({}));
+    if(gen !== bhGen || tok !== h.tok) return;
+    if(res.ok){
+      h.items = Array.isArray(d.items) ? d.items : [];
+      h.pending = typeof d.pending === 'boolean' ? d.pending : d.status === 'pendente';
+      h.note = typeof d.closed_by_default_note === 'string' ? d.closed_by_default_note : '';
+    }else if(res.status !== 401){
+      h.err = bhErrText(res.status, d, 'Não foi possível carregar os feriados.');
+    }
+  }catch(e){
+    console.error('[bhLoadYear] erro:', e);
+    if(gen === bhGen && tok === h.tok) h.err = 'Não foi possível conectar ao servidor.';
+  }finally{
+    if(gen === bhGen && tok === h.tok){ h.loading = false; bhPaintState(); bhPaintHol(); }
+  }
+}
+async function bhRefreshStatus(){
+  const gen = bhGen;
+  try{
+    const res = await apiFetch('/api/business-calendar/status', { quiet:true });
+    const d = await res.json().catch(() => null);
+    if(gen === bhGen && res.ok && d){ bh.status = d; bh.configured = !!(d.hours && d.hours.configured === true) || bh.configured; }
+  }catch(e){ console.error('[bhRefreshStatus] erro:', e); }
+  if(gen === bhGen){ bhPaintState(); bhPaintHol(); }
+}
+
+function bhPaintState(){
+  const st = document.getElementById("bh-state");
+  if(!st || !bh.shown) return;
+  if(bh.loading){ st.textContent = "Carregando o horário de funcionamento…"; return; }
+  if(bh.loadErr){ st.textContent = "⚠ Não foi possível carregar o horário de funcionamento."; return; }
+  const pend = bhPendingYears();
+  st.textContent = (bh.configured ? "✓ Horário de funcionamento informado." : "⚠ Horário de funcionamento ainda não informado.")
+    + (bh.configured && pend.length ? " ⚠ Falta completar a lista de feriados." : "");
+}
+
+function bhPaintAll(){
+  const card = document.getElementById('bh-card');
+  if(!card) return;
+  card.style.display = bh.shown ? '' : 'none';
+  if(!bh.shown) return;
+  const load = document.getElementById('bh-load');
+  const body = document.getElementById('bh-body');
+  bhPaintState();
+  load.innerHTML = bh.loadErr
+    ? `<div class="p3-msg err" role="alert">⚠ ${apuEsc(bh.loadErr)}</div><div class="p3-row" style="margin-top:8px"><button type="button" class="btn btn-ghost p3-btn" onclick="bhLoad()">Tentar de novo</button></div>`
+    : '';
+  body.hidden = !!bh.loadErr || !bh.draft;
+  if(body.hidden) return;
+  const intro = document.getElementById('bh-intro');
+  const tz = bh.tz === 'America/Sao_Paulo' || !bh.tz ? 'horário de Brasília' : bh.tz;
+  intro.textContent = `Informe em quais dias e horários a sua empresa funciona (${tz}). Cada dia pode ficar fechado, ter um período ou ter dois períodos (por exemplo, manhã e tarde). Deixe ao menos um dia aberto.`;
+  bhPaintHours();
+  bhPaintHol();
+}
+
+function bhDayHtml(k, nome){
+  const d = bh.draft[k];
+  const n = d.mode === 'dois' ? 2 : d.mode === 'um' ? 1 : 0;
+  const opts = [['fechado','Fechado'],['um','Um período'],['dois','Dois períodos']]
+    .map(([v, t]) => `<option value="${v}"${d.mode === v ? ' selected' : ''}>${t}</option>`).join('');
+  let per = '';
+  for(let i = 0; i < n; i++){
+    const lbl = n === 2 ? (i === 0 ? 'Primeiro período' : 'Segundo período') : 'Período de funcionamento';
+    per += `<div class="bh-per"><div class="bh-per-lbl">${lbl}</div>
+      <label class="bh-t"><span>Abre às</span><input class="field" type="time" value="${apuEsc(d.p[i].inicio)}" oninput="bhTime('${k}',${i},'inicio',this)"></label>
+      <label class="bh-t"><span>Fecha às</span><input class="field" type="time" value="${apuEsc(d.p[i].fim)}" oninput="bhTime('${k}',${i},'fim',this)"></label></div>`;
+  }
+  const errs = (bh.dayErr[k] || []).map(m => `<div class="bh-err">⚠ ${apuEsc(m)}</div>`).join('');
+  return `<div class="bh-day-head"><label class="bh-day-name" for="bh-mode-${k}">${nome}</label>
+      <select class="field bh-mode" id="bh-mode-${k}" onchange="bhSetMode('${k}',this.value)">${opts}</select></div>
+    ${n === 0 ? '<div class="bh-closed">Fechado o dia todo.</div>' : per}
+    <div id="bh-err-${k}" role="alert">${errs}</div>`;
+}
+function bhPaintHours(){
+  const box = document.getElementById('bh-hours');
+  if(!box || !bh.draft) return;
+  box.innerHTML = BH_DAYS.map(([k, nome]) => `<div class="bh-day" id="bh-day-${k}">${bhDayHtml(k, nome)}</div>`).join('');
+  bhPaintDirty();
+  bhPaintHoursMsg();
+}
+function bhPaintDay(k){
+  const nome = (BH_DAYS.find(x => x[0] === k) || [])[1];
+  const el = document.getElementById('bh-day-' + k);
+  if(el && nome) el.innerHTML = bhDayHtml(k, nome);
+}
+function bhPaintDirty(){
+  const el = document.getElementById('bh-dirty');
+  if(el) el.hidden = !bh.dirty;
+}
+function bhPaintHoursMsg(){
+  const el = document.getElementById('bh-hours-msg');
+  if(!el) return;
+  const m = bh.hoursMsg;
+  el.hidden = !m;
+  el.className = 'p3-msg' + (m ? ' ' + m.kind : '');
+  el.textContent = m ? m.text : '';
+}
+function bhSetMode(k, mode){
+  const d = bh.draft && bh.draft[k];
+  if(!d || !['fechado','um','dois'].includes(mode)) return;
+  d.mode = mode; bh.dirty = true; bh.dayErr[k] = null; bh.hoursMsg = null;
+  bhPaintDay(k); bhPaintDirty(); bhPaintHoursMsg();
+  document.getElementById('bh-mode-' + k)?.focus();
+}
+function bhTime(k, i, campo, el){
+  const d = bh.draft && bh.draft[k];
+  if(!d) return;
+  d.p[i][campo] = el.value;
+  bh.dirty = true;
+  if(bh.dayErr[k]){ bh.dayErr[k] = null; const e = document.getElementById('bh-err-' + k); if(e) e.textContent = ''; }
+  bhPaintDirty();
+}
+function bhSaveHours(btn){
+  return withBusy('bh-hours', btn || document.getElementById('bh-hours-save'), 'Salvando…', bhSaveHoursWork);
+}
+async function bhSaveHoursWork(){
+  if(!bh.draft) return;
+  const gen = bhGen;
+  bh.dayErr = {}; bh.hoursMsg = null;
+  const hours = {};
+  let abertos = 0, faltaPreencher = false;
+  BH_DAYS.forEach(([k]) => {
+    const d = bh.draft[k];
+    const n = d.mode === 'dois' ? 2 : d.mode === 'um' ? 1 : 0;
+    hours[k] = d.p.slice(0, n).map(p => ({ inicio: p.inicio, fim: p.fim }));
+    if(n) abertos++;
+    if(hours[k].some(p => !/^\d{2}:\d{2}$/.test(p.inicio) || !/^\d{2}:\d{2}$/.test(p.fim))){
+      bh.dayErr[k] = ['Preencha a hora em que abre e a hora em que fecha.'];
+      faltaPreencher = true;
+    }
+  });
+  if(faltaPreencher || !abertos){
+    bh.hoursMsg = { kind:'err', text: faltaPreencher ? '⚠ Nada foi salvo. Preencha os horários dos dias com aviso.' : '⚠ Nada foi salvo. Deixe ao menos um dia aberto.' };
+    bhPaintHours();
+    return;
+  }
+  try{
+    const res = await apiFetch('/api/business-calendar/hours', {
+      method:'PUT', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ hours }) });
+    const data = await res.json().catch(() => ({}));
+    if(gen !== bhGen) return;
+    if(!res.ok){
+      if(res.status === 401) return;
+      const det = Array.isArray(data.details) ? data.details : [];
+      let semDia = false;
+      det.forEach(x => {
+        const msg = (x && typeof x.message === 'string' && x.message) || 'Horário inválido.';
+        const idx = Number.isInteger(x && x.indice) ? ` (período ${x.indice + 1})` : '';
+        if(x && BH_DAYS.some(([k]) => k === x.dia)){ (bh.dayErr[x.dia] = bh.dayErr[x.dia] || []).push(msg + idx); }
+        else semDia = true;
+      });
+      const geral = bhErrText(res.status, data, 'Não foi possível salvar o horário. Nada foi alterado.');
+      bh.hoursMsg = { kind:'err', text: `⚠ Nada foi salvo. ${det.length && !semDia ? 'Confira os dias com aviso.' : geral}` };
+      bhPaintHours();
+      return;
+    }
+    bh.configured = true; bh.dirty = false;
+    if(data && data.hours && typeof data.hours === 'object') bh.draft = bhDraftFrom(data.hours);
+    await bhRefreshStatus();
+    if(gen !== bhGen) return;
+    const falta = bhPendingYears().length;
+    bh.hoursMsg = { kind:'ok', text: '✓ Horário de funcionamento salvo.' + (falta ? ' Falta completar a lista de feriados: marque e acrescente os feriados da sua empresa e depois conclua a lista, logo abaixo.' : '') };
+    bhPaintHours();
+    loadOwnActivation();   // o checklist pode ter deixado de apontar a falta
+  }catch(e){
+    console.error('[bhSaveHours] erro:', e);
+    if(gen !== bhGen) return;
+    bh.hoursMsg = { kind:'err', text:'⚠ Não foi possível conectar ao servidor. Nada foi salvo.' };
+    bhPaintHoursMsg();
+  }
+}
+
+// ── Feriados ──
+// kind vale só "nacional", "facultativo" ou "personalizado" (data acrescentada pela empresa).
+function bhIsCustom(it){ return it.custom === true || String(it.kind || '').toLowerCase() === 'personalizado'; }
+function bhKindText(it){
+  if(bhIsCustom(it)) return 'Acrescentada pela empresa';
+  const k = String(it.kind || '').toLowerCase();
+  if(k === 'nacional') return 'Feriado nacional';
+  if(k.indexOf('facultativ') >= 0) return 'Ponto facultativo';
+  return 'Feriado';
+}
+function bhAffectedFrom(data){
+  const list = data && (Array.isArray(data.affected_appointments) ? data.affected_appointments : (data.item && Array.isArray(data.item.affected_appointments) ? data.item.affected_appointments : null));
+  return { list: list || [], warning: data && typeof data.warning === 'string' ? data.warning : '' };
+}
+function bhAffectedHtml(it){
+  // O servidor manda os agendamentos do ano inteiro: só interessa o que ainda não começou.
+  const agora = Date.now();
+  const futuros = l => (l || []).filter(x => { const t = new Date(x && x.start_time).getTime(); return isNaN(t) || t > agora; });
+  const fonte = Array.isArray(it.affected_appointments) && it.affected_appointments.length
+    ? { list: it.affected_appointments, warning:'' } : bh.affected[it.date];
+  const a = fonte && { list: futuros(fonte.list), warning: futuros(fonte.list).length === fonte.list.length ? fonte.warning : '' };
+  if(!it.closed || !a || !a.list.length) return '';
+  const nomeProf = id => { const p = (typeof profissionais !== 'undefined' ? profissionais : []).find(x => String(x.id) === String(id)); return p && p.name ? p.name : 'profissional não identificado'; };
+  const lis = a.list.map(x => `<li>${apuEsc(x.customer_name || 'Cliente')}${x.customer_phone ? ' (' + apuEsc(x.customer_phone) + ')' : ''} · ${apuEsc(bhFmtHour(x.start_time) || 'hora não informada')} · ${apuEsc(nomeProf(x.professional_id))}</li>`).join('');
+  return `<div class="pc-note warn bh-aff" role="status">⚠ ${a.list.length === 1 ? 'Há 1 agendamento' : 'Há ' + a.list.length + ' agendamentos'} nesta data fechada:
+    <ul>${lis}</ul>
+    <div style="margin-top:6px">Nada foi cancelado nem enviado ao cliente. É preciso remarcar na aba Agendamentos e avisar o cliente.${a.warning ? ' ' + apuEsc(a.warning) : ''}</div>
+    <div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" onclick="setTab('agendamentos')">Ir para Agendamentos</button></div></div>`;
+}
+function bhHolItemHtml(it){
+  const fechado = it.closed === true;
+  const date = it.date;
+  return `<li class="bh-hol-item">
+    <div class="bh-hol-main"><b>${apuEsc(bhFmtDate(date))}</b> — ${apuEsc(it.label || '')}</div>
+    <div class="bh-hol-tags"><span class="np-tag">${apuEsc(bhKindText(it))}</span><span class="np-tag">${fechado ? '✕ Fechado' : '✓ Aberto'}</span></div>
+    <div class="bh-hol-actions">
+      ${bhIsCustom(it) ? '' : `<button type="button" class="btn btn-ghost btn-sm" onclick="bhToggle(${convJsArg(date)},${fechado ? 'false' : 'true'},this)">${fechado ? 'Marcar como aberto' : 'Marcar como fechado'}</button>`}
+      ${it.removable || bhIsCustom(it) ? `<button type="button" class="btn btn-ghost btn-sm" onclick="bhRemove(${convJsArg(date)},this)">Remover data</button>` : ''}
+    </div>
+    ${bhAffectedHtml(it)}
+  </li>`;
+}
+function bhPaintHol(){
+  const box = document.getElementById('bh-hol');
+  if(!box || !bh.shown || !bh.draft) return;
+  const y = bh.year;
+  const h = bh.hol[y] || {};
+  let html = '';
+  if(bh.years.length > 1){
+    html += '<div class="bh-years" role="group" aria-label="Ano dos feriados">' + bh.years.map(a => {
+      const hh = bh.hol[a];
+      const pend = hh && typeof hh.pending === 'boolean' ? hh.pending : (bh.status?.holidays?.pending_years || []).map(Number).includes(a);
+      const on = a === y;
+      return `<button type="button" class="btn btn-ghost btn-sm bh-year${on ? ' on' : ''}" aria-pressed="${on}" onclick="bhSetYear(${a})">${on ? '✓ ' : ''}${a} — ${hh && hh.loading && !hh.items ? 'carregando' : pend ? 'lista pendente' : 'lista concluída'}</button>`;
+    }).join('') + '</div>';
+  }
+  if(h.loading && !h.items){
+    html += '<div class="p3-state" role="status">Carregando os feriados…</div>';
+  }else if(h.err && !h.items){
+    html += `<div class="p3-msg err" role="alert">⚠ ${apuEsc(h.err)}</div><div class="p3-row" style="margin-top:8px"><button type="button" class="btn btn-ghost p3-btn" onclick="bhLoadYear(${y},bhGen)">Tentar de novo</button></div>`;
+  }else{
+    const pend = h.pending === true;
+    html += `<div class="bh-state-row"><div class="p3-state" role="status" style="margin:0">${pend ? '⚠ ' + BH_PENDING_TEXT : '✓ ' + BH_DONE_TEXT}</div>
+      ${pend ? '<button type="button" class="btn btn-accent btn-sm" onclick="bhConfirmYear(this)">Concluir lista de feriados</button>' : ''}</div>`;
+    if(h.err) html += `<div class="p3-msg err" role="alert">⚠ ${apuEsc(h.err)}</div>`;
+    html += `<div class="field-hint" style="margin:0 0 8px">Em data fechada a empresa não recebe agendamento. ${h.note ? apuEsc(h.note) : 'Os feriados nacionais já vêm fechados; Carnaval e Corpus Christi vêm abertos.'}</div>`;
+    html += `<ul class="bh-hol" aria-label="Feriados de ${y}">${(h.items || []).map(bhHolItemHtml).join('') || '<li class="field-hint">Nenhuma data na lista deste ano.</li>'}</ul>`;
+  }
+  if(bh.holMsg) html += `<div class="p3-msg ${bh.holMsg.kind}" role="alert">${apuEsc(bh.holMsg.text)}</div>`;
+  html += bh.addOpen ? bhAddFormHtml() : '<div class="p3-row" style="margin-top:10px"><button type="button" class="btn btn-ghost p3-btn" onclick="bhAddOpen()">Adicionar data</button></div>';
+  box.innerHTML = html;
+  const t = document.getElementById('bh-hol-title');
+  if(t) t.textContent = `Feriados e datas especiais de ${y}`;
+}
+function bhAddFormHtml(){
+  const a = bh.add;
+  return `<div class="bh-add" role="group" aria-label="Adicionar data">
+    <div class="ho-conclude-title" style="font-weight:700;margin-bottom:8px">Adicionar data</div>
+    <label class="ho-book-label">Data <input class="field" id="bh-add-date" type="date" value="${apuEsc(a.date)}" oninput="bh.add.date=this.value"></label>
+    <label class="ho-book-label">Nome da data (até ${BH_LABEL_MAX} caracteres) <input class="field" id="bh-add-label" type="text" maxlength="${BH_LABEL_MAX}" autocomplete="off" value="${apuEsc(a.label)}" oninput="bh.add.label=this.value"></label>
+    ${a.err ? `<div class="bh-err" role="alert">⚠ ${apuEsc(a.err)}</div>` : ''}
+    <div class="p3-row" style="margin-top:10px">
+      <button type="button" class="btn btn-accent btn-sm" onclick="bhAddSave(this)">Salvar data</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="bhAddClose()">Fechar</button>
+    </div></div>`;
+}
+function bhSetYear(y){
+  if(!bh.years.includes(y)) return;
+  bh.year = y; bh.holMsg = null;
+  bhPaintHol();
+}
+function bhAddOpen(){ bh.addOpen = true; bh.add = { date:'', label:'', err:'' }; bhPaintHol(); document.getElementById('bh-add-date')?.focus(); }
+function bhAddClose(){ bh.addOpen = false; bhPaintHol(); }
+function bhAddSave(btn){
+  return withBusy('bh-add', btn, 'Salvando…', async () => {
+    const gen = bhGen;
+    const date = String(bh.add.date || '').trim();
+    const label = String(bh.add.label || '').trim();
+    bh.add.err = '';
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) bh.add.err = 'Escolha a data.';
+    else if(!label) bh.add.err = 'Informe o nome da data.';
+    else if(label.length > BH_LABEL_MAX) bh.add.err = `O nome deve ter até ${BH_LABEL_MAX} caracteres.`;
+    if(bh.add.err){ bhPaintHol(); return; }
+    try{
+      const res = await apiFetch('/api/business-calendar/holidays', {
+        method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ date, label }) });
+      const data = await res.json().catch(() => ({}));
+      if(gen !== bhGen) return;
+      if(!res.ok){
+        if(res.status === 401) return;
+        bh.add.err = bhErrText(res.status, data, 'Não foi possível adicionar a data. Nada foi alterado.');
+        bhPaintHol();
+        return;
+      }
+      const a = bhAffectedFrom(data);
+      if(a.list.length) bh.affected[date] = a; else delete bh.affected[date];
+      bh.addOpen = false;
+      bh.holMsg = { kind:'ok', text: `✓ Data adicionada: ${bhFmtDate(date)} — ${label}.` + (a.list.length ? ' Há agendamentos nesta data: veja o aviso na lista.' : '') };
+      const y = Number(date.slice(0, 4));
+      if(bh.years.includes(y)) bh.year = y;
+      await bhLoadYear(bh.year, gen);
+      bhRefreshStatus();
+    }catch(e){
+      console.error('[bhAddSave] erro:', e);
+      if(gen !== bhGen) return;
+      bh.add.err = 'Não foi possível conectar ao servidor. Nada foi salvo.';
+      bhPaintHol();
+    }
+  });
+}
+function bhToggle(date, closed, btn){
+  return withBusy('bh-h:' + date, btn, closed ? 'Fechando…' : 'Abrindo…', async () => {
+    const gen = bhGen;
+    bh.holMsg = null;
+    try{
+      const res = await apiFetch(`/api/business-calendar/holidays/${encodeURIComponent(date)}`, {
+        method:'PUT', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ closed }) });
+      const data = await res.json().catch(() => ({}));
+      if(gen !== bhGen) return;
+      if(!res.ok){
+        if(res.status === 401) return;
+        bh.holMsg = { kind:'err', text: `⚠ ${bhErrText(res.status, data, 'Não foi possível alterar a data. Nada foi alterado.')}` };
+        bhPaintHol();
+        return;
+      }
+      const a = closed ? bhAffectedFrom(data) : { list:[], warning:'' };
+      if(a.list.length) bh.affected[date] = a; else delete bh.affected[date];
+      bh.holMsg = { kind:'ok', text: `✓ ${bhFmtDate(date)} marcada como ${closed ? 'Fechado' : 'Aberto'}.` + (a.list.length ? ' Há agendamentos nesta data: veja o aviso na lista.' : '') };
+      await bhLoadYear(Number(date.slice(0, 4)), gen);
+      bhRefreshStatus();
+    }catch(e){
+      console.error('[bhToggle] erro:', e);
+      if(gen !== bhGen) return;
+      bh.holMsg = { kind:'err', text:'⚠ Não foi possível conectar ao servidor. Nada foi alterado.' };
+      bhPaintHol();
+    }
+  });
+}
+function bhRemove(date, btn){
+  if(!confirm(`Remover a data ${bhFmtDate(date)} da lista da empresa?`)) return;
+  return withBusy('bh-h:' + date, btn, 'Removendo…', async () => {
+    const gen = bhGen;
+    bh.holMsg = null;
+    try{
+      const res = await apiFetch(`/api/business-calendar/holidays/${encodeURIComponent(date)}`, { method:'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if(gen !== bhGen) return;
+      if(!res.ok){
+        if(res.status === 401) return;
+        bh.holMsg = { kind:'err', text: `⚠ ${bhErrText(res.status, data, 'Não foi possível remover a data. Nada foi alterado.')}` };
+        bhPaintHol();
+        return;
+      }
+      delete bh.affected[date];
+      bh.holMsg = { kind:'ok', text: `✓ Data removida: ${bhFmtDate(date)}.` };
+      await bhLoadYear(Number(date.slice(0, 4)), gen);
+      bhRefreshStatus();
+    }catch(e){
+      console.error('[bhRemove] erro:', e);
+      if(gen !== bhGen) return;
+      bh.holMsg = { kind:'err', text:'⚠ Não foi possível conectar ao servidor. Nada foi alterado.' };
+      bhPaintHol();
+    }
+  });
+}
+function bhConfirmYear(btn){
+  return withBusy('bh-confirm', btn, 'Concluindo…', async () => {
+    const gen = bhGen;
+    const year = bh.year;
+    bh.holMsg = null;
+    try{
+      const res = await apiFetch('/api/business-calendar/holidays/confirm', {
+        method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ year }) });
+      const data = await res.json().catch(() => ({}));
+      if(gen !== bhGen) return;
+      if(!res.ok){
+        if(res.status === 401) return;
+        bh.holMsg = { kind:'err', text: `⚠ ${bhErrText(res.status, data, 'Não foi possível concluir a lista. Nada foi alterado.')}` };
+        bhPaintHol();
+        return;
+      }
+      bh.holMsg = { kind:'ok', text: `✓ ${BH_DONE_TEXT} (${year})` };
+      await bhLoadYear(year, gen);
+      await bhRefreshStatus();
+      loadOwnActivation();
+    }catch(e){
+      console.error('[bhConfirmYear] erro:', e);
+      if(gen !== bhGen) return;
+      bh.holMsg = { kind:'err', text:'⚠ Não foi possível conectar ao servidor. Nada foi alterado.' };
+      bhPaintHol();
+    }
+  });
+}
+// Botão do checklist (action.code === 'abrir_horario_funcionamento') e do aviso do "agente pronto":
+// abre Configurações e leva à caixa.
+async function bhOpenFromChecklist(){
+  setTab('config');
+  await bhPromise;
+  const card = document.getElementById('bh-card');
+  if(card && card.style.display !== 'none'){
+    card.scrollIntoView({ block:'start' });
+    document.getElementById('bh-title')?.focus({ preventScroll:true });
+  }
 }
 
 // ── NOME DA EMPRESA (só Administrador) ──
@@ -5877,7 +6450,7 @@ let cfgSeq = 0;   // descarta resposta atrasada (inclusive de outro login)
 // Último valor CONFIRMADO pelo servidor de cada campo. Cada quadro salva só os seus campos: o PUT leva estes valores
 // nos demais, então o que foi digitado e não salvo em outro quadro nem é gravado nem é apagado.
 let savedCfg = { agent_name: '', tone: 'amigavel', transfer_message: '' };
-const AGENT_NAME_FALLBACK = 'Assistente virtual';
+const AGENT_NAME_FALLBACK = 'Atendimento da empresa';
 function agentDisplayName(v){
   const t = String(v == null ? '' : v).trim();
   return t || AGENT_NAME_FALLBACK;   // sem nome: nunca "Bia" nem vazio
@@ -8885,7 +9458,7 @@ async function agFormLoadSlots(){
   const f = agForm;
   if(!f || !f.profId || !f.date) return;
   const seq = ++f.seq;
-  f.loading = true; f.err = ''; f.slots = null; f.slot = '';
+  f.loading = true; f.err = ''; f.slots = null; f.slot = ''; f.closed = false; f.closedLabel = '';
   agFormRender();
   try{
     const qs = new URLSearchParams({ professional_id:f.profId, date:f.date });
@@ -8897,6 +9470,8 @@ async function agFormLoadSlots(){
       f.slots = data.slots;
       f.duration = Number(data.duration_minutes) || null;
       f.works = data.works_this_day !== false;
+      f.closed = data.closed === true;
+      f.closedLabel = typeof data.closed_label === 'string' ? data.closed_label : '';
     }else if(res.status !== 401){
       f.err = agErrText(res.status, data);
     }
@@ -8924,6 +9499,7 @@ function agFormGridHtml(f){
   if(f.loading) return '<div class="ho-book-note" role="status">Carregando horários…</div>';
   if(f.err) return `<div class="ho-book-err" role="alert">⚠ ${apuEsc(f.err)}</div>`;
   if(!f.slots) return '';
+  if(f.closed) return `<div class="ho-book-info" role="status">🔒 A empresa está fechada neste dia${f.closedLabel ? ' (' + apuEsc(f.closedLabel) + ')' : ''}. Escolha outra data.</div>`;
   if(!f.works) return '<div class="ho-book-note">Este profissional não atende neste dia da semana.</div>';
   if(!f.slots.length) return '<div class="ho-book-note">Sem horários livres neste dia.</div>';
   const dur = f.duration ? ` · duração de ${apuEsc(f.duration)} min` : '';
@@ -9007,7 +9583,7 @@ async function agFormConfirm(){
     }else{
       const msg = agErrText(res.status, data);
       f.info = msg;
-      if(code === 'horario_ocupado' || code === 'horario_no_passado' || code === 'fora_do_expediente') recarregarGrade = true;
+      if(code === 'horario_ocupado' || code === 'horario_no_passado' || code === 'fora_do_expediente' || code === 'dia_fechado') recarregarGrade = true;
       showToast(`${res.status >= 500 ? '⚠' : 'ℹ️'} ${msg}`, 7000);
     }
   }catch(e){
@@ -13659,6 +14235,7 @@ async function handoffBookLoadSlots(){
   b.err = '';
   b.slots = null;
   b.slot = '';
+  b.closed = false; b.closedLabel = '';
   handoffRenderPanel();
   try{
     const qs = new URLSearchParams({ professional_id: b.professionalId, date: b.date });
@@ -13669,6 +14246,8 @@ async function handoffBookLoadSlots(){
       b.slots = data.slots;
       b.duration = Number(data.duration_minutes) || null;
       b.works = data.works_this_day !== false;
+      b.closed = data.closed === true;
+      b.closedLabel = typeof data.closed_label === 'string' ? data.closed_label : '';
     }else if(res.status !== 401){
       b.err = handoffBookErrorText(res.status, data);
     }
@@ -13688,6 +14267,7 @@ function handoffBookGridHtml(b){
   if(b.loading) return '<div class="ho-book-note">Carregando horários…</div>';
   if(b.err) return `<div class="ho-book-err">${apuEsc(b.err)}</div>`;
   if(!b.slots) return '';
+  if(b.closed) return `<div class="ho-book-info">🔒 A empresa está fechada neste dia${b.closedLabel ? ' (' + apuEsc(b.closedLabel) + ')' : ''}. Escolha outra data.</div>`;
   if(!b.works) return '<div class="ho-book-note">Este profissional não atende neste dia da semana.</div>';
   if(!b.slots.length) return '<div class="ho-book-note">Sem horários livres neste dia.</div>';
   const dur = b.duration ? ` · duração de ${apuEsc(b.duration)} min` : '';
@@ -13781,7 +14361,7 @@ async function handoffConfirmBook(id){
       recarregarGrade = true;
       b.info = 'Esse horário foi ocupado. Escolha outro.';
       showToast('ℹ️ Horário ocupado, escolha outro.');
-    }else if(code === 'horario_no_passado' || code === 'fora_do_expediente'){
+    }else if(code === 'horario_no_passado' || code === 'fora_do_expediente' || code === 'dia_fechado'){
       recarregarGrade = true;
       b.info = handoffBookErrorText(res.status, data);
       showToast(`ℹ️ ${b.info}`);
