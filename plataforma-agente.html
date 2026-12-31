@@ -537,6 +537,12 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 .ap-row{text-align:left;display:flex;flex-direction:column;gap:10px;padding:14px 22px;border-bottom:1px solid var(--border)}
 .ag-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 22px}
 .ag-foot:empty{display:none}
+#ag-form:not(:empty){padding-top:4px;padding-bottom:12px}
+#ag-form .field{font-size:16px;min-height:44px}
+#ag-form textarea.field{min-height:64px}
+#ag-form .ho-slot{min-height:44px;min-width:64px}
+#ag-form .btn{min-height:44px}
+@media(max-width:600px){#ag-form{padding-left:14px!important;padding-right:14px!important}}
 @media(max-width:600px){.ag-bar,.ap-row,.ag-foot{padding-left:14px;padding-right:14px}.ap-day{padding-left:14px}.ag-foot .btn{min-height:44px}}
 
 /* ── TEMPLATE DOWNLOAD ── */
@@ -1116,7 +1122,7 @@ label.field-label{display:block}
     <div class="view" id="view-profissionais">
       <!-- Admin banner -->
       <div id="prof-admin-banner" style="background:var(--green-l);border:1px solid #A7F3D0;border-radius:10px;padding:12px 18px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between">
-        <span style="font-size:13px;color:#065F46;font-weight:500">👑 Você está no perfil <strong>Administrador</strong> — pode adicionar, editar e configurar permissões de todos os profissionais.</span>
+        <span style="font-size:13px;color:#065F46;font-weight:500">👑 Você está no perfil <strong>Administrador</strong> — pode adicionar e editar todos os profissionais.</span>
       </div>
       <div id="prof-user-banner" style="background:var(--amber-l);border:1px solid #FCD34D;border-radius:10px;padding:12px 18px;margin-bottom:20px;display:none;align-items:center;justify-content:space-between">
         <span style="font-size:13px;color:#92400E;font-weight:500">👤 Você está no perfil <strong>Profissional</strong> — visualizando apenas suas próprias informações e agenda.</span>
@@ -1135,7 +1141,7 @@ label.field-label{display:block}
             <div class="card-head">
               <div>
                 <div class="card-title">👥 Cadastro de profissionais</div>
-                <div class="card-desc">Cada profissional tem agenda e permissões independentes</div>
+                <div class="card-desc">Cada profissional tem a própria agenda</div>
                 <div id="colab-counter" style="font-size:11px;color:var(--muted);margin-top:4px;display:none">🤝 Colaboradores: <strong id="colab-counter-text">0 de 0</strong></div>
               </div>
               <button id="btn-add-prof" class="btn btn-accent btn-sm" onclick="showAddProfForm()">+ Adicionar profissional</button>
@@ -1197,7 +1203,7 @@ label.field-label{display:block}
           <div class="card" id="prof-detail-card">
             <div class="card-head"><div class="card-title" id="prof-detail-title">Selecione um profissional</div></div>
             <div id="prof-detail-body" style="padding:20px 22px;color:var(--muted);font-size:13px">
-              Clique em um profissional para ver e editar seus dados, agenda e permissões.
+              Clique em um profissional para ver e editar seus dados e agenda.
             </div>
           </div>
         </div>
@@ -1610,8 +1616,12 @@ label.field-label{display:block}
             <div class="card-title">📅 Agendamentos</div>
             <div class="card-desc" id="appt-count-desc">Agendamentos feitos pelo agente ou pela equipe</div>
           </div>
-          <button class="btn btn-ghost btn-sm" onclick="loadAppointmentsFromServer()">↺ Atualizar</button>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button class="btn btn-accent btn-sm" onclick="agFormOpen('novo')">＋ Novo agendamento</button>
+            <button class="btn btn-ghost btn-sm" onclick="loadAppointmentsFromServer()">↺ Atualizar</button>
+          </div>
         </div>
+        <div id="ag-form" style="padding:0 22px"></div>
         <div class="ag-bar">
           <div class="ag-seg" id="ag-seg" role="group" aria-label="Período da agenda"></div>
           <div class="ag-filters">
@@ -6675,11 +6685,6 @@ let selectedProfId = null; // qual profissional está aberto no painel de detalh
 
 const diasLabels = {seg:'Seg',ter:'Ter',qua:'Qua',qui:'Qui',sex:'Sex',sab:'Sáb',dom:'Dom'};
 const diasOrdem = ['seg','ter','qua','qui','sex','sab','dom'];
-const permLabels = {
-  proprias:'Vê só as próprias conversas',
-  todas_ver:'Vê todas; assume só as suas transferências',
-  todas_assumir:'Vê todas; assume qualquer transferência'
-};
 
 async function loadProfessionalsFromServer(){
   try{
@@ -6786,7 +6791,7 @@ function clearProfDetail(){
   const title = document.getElementById('prof-detail-title');
   const body  = document.getElementById('prof-detail-body');
   if(title) title.textContent = 'Selecione um profissional';
-  if(body)  body.innerHTML = 'Clique em um profissional para ver e editar seus dados, agenda e permissões.';
+  if(body)  body.innerHTML = 'Clique em um profissional para ver e editar seus dados e agenda.';
 }
 
 // Re-renderiza o painel de detalhe aberto a partir do estado atual de `profissionais`
@@ -6866,16 +6871,6 @@ function selectProf(id){
       ${isAdmin ? `
       ${priceDetailBlock(p)}
       ${inviteDetailBlock(p)}
-      <div>
-        <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Permissão de acesso ao painel</div>
-        <select id="perm-${apuEsc(id)}" onchange="updatePerm(${convJsArg(id)},this.value)" style="border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;font-family:inherit;width:100%;outline:none;color:var(--ink)" ${p.role==='admin'||p.role==='profissional'?'disabled':''}>
-          <option value="proprias" ${p.role==='profissional'||p.permissao==='proprias'?'selected':''}>Vê só as próprias conversas</option>
-          ${p.role==='profissional' ? '' : `<option value="todas_ver" ${p.permissao==='todas_ver'?'selected':''}>Vê todas; assume só as suas transferências</option>
-          <option value="todas_assumir" ${p.permissao==='todas_assumir'?'selected':''}>Vê todas; assume qualquer transferência</option>`}
-        </select>
-        ${p.role==='profissional'?'<div style="font-size:11px;color:var(--muted);margin-top:6px">O profissional vê só os próprios agendamentos e não tem a aba Conversas. Esta permissão não pode ser alterada.</div>':''}
-        ${p.role==='admin'?'<div style="font-size:11px;color:var(--muted);margin-top:6px">Administrador sempre vê e assume qualquer transferência</div>':''}
-      </div>
       <div class="prof-act" style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px">
         <button class="btn btn-accent btn-sm" onclick="saveProf(${convJsArg(id)},this)">Salvar alterações</button>
         <button class="btn btn-ghost btn-sm" onclick="toggleAtivo(${convJsArg(id)},this)">${p.active?'Desativar':'Ativar'}</button>
@@ -6887,8 +6882,7 @@ function selectProf(id){
         <button class="btn btn-accent btn-sm" onclick="saveProf(${convJsArg(id)},this)">Salvar minha agenda</button>
       </div>` : `
       <div style="background:var(--bg);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--muted);line-height:1.5">
-        🔒 Permissão: <strong style="color:var(--ink)">${permLabels[p.role==='profissional' ? 'proprias' : p.permissao] || permLabels.proprias}</strong><br>
-        Para alterar as permissões, um administrador deve fazer isso.
+        🔒 Somente o administrador pode alterar os dados deste profissional.
       </div>`}
     </div>`;
   invPaint(id);
@@ -7352,11 +7346,6 @@ async function scConfirmWork(id){
   }
 }
 
-function updatePerm(id, val){
-  const p = profissionais.find(x=>x.id===id);
-  if(p) p.permissao = val;
-}
-
 async function saveProf(id, btn){
   return withBusy('prof:'+id, btn, 'Salvando…', () => saveProfWork(id));
 }
@@ -7375,7 +7364,7 @@ function profAplicaRespostaPatch(id, data){
   // Qualquer campo que a lista tinha e o PATCH não trouxe (ex.: invite_status, flags de valor): relê tudo.
   // Exceção: has_appointments e can_delete. O PATCH não os devolve e não os muda (não altera histórico nem papel),
   // então ficam com os valores que a lista já tinha (Object.assign abaixo não os toca).
-  if(Object.keys(p).some(k => k !== 'has_appointments' && k !== 'can_delete' && !(k in novo))) return false;
+  if(Object.keys(p).some(k => k !== 'has_appointments' && k !== 'can_delete' && k !== 'permissao' && !(k in novo))) return false;
   Object.assign(p, novo);
   if(priceState && priceState.mode === 'profissional'){
     priceState.without = priceMissing().length;
@@ -7394,7 +7383,6 @@ async function saveProfWork(id){
     especialidade: espEl ? espEl.value : p.especialidade,
     appointment_duration_minutes: duracaoEl ? parseInt(duracaoEl.value, 10) : p.appointment_duration_minutes,
   };
-  if(currentUser.role === 'admin' && p.role !== 'profissional') payload.permissao = p.permissao;
 
   // Nome (só administrador): não aceita vazio; só vai no PATCH quando mudou.
   const nameEl = document.getElementById(`prof-name-${id}`);
@@ -8739,6 +8727,11 @@ function renderAgendaControls(){
 function apptRowHtml(a){
   const past = agendaIsPast(a);
   const pendente = a.status === 'confirmado' && !past;
+  const ini = new Date(a.start_time).getTime();
+  const futura = !isNaN(ini) && ini > Date.now();
+  const iniciada = !isNaN(ini) && ini <= Date.now();
+  const minha = agendaEscopo === 'propria' || (!!currentUser && a.professional_id != null && String(a.professional_id) === String(currentUser.id));
+  const podeMarcar = agIsStaff() || minha;
   let chip;
   if(a.status === 'confirmado' && past){
     chip = { glyph:'🕓', label:'Horário já passou', cor:'var(--muted)' };
@@ -8759,6 +8752,9 @@ function apptRowHtml(a){
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;border:1px solid ${chip.cor};color:var(--ink)">${chip.glyph} ${apuEsc(chip.label)}</span>
+        ${a.status === 'confirmado' && futura && agIsStaff() ? `<button class="btn btn-ghost btn-sm" onclick="agFormOpen('remarcar',${convJsArg(a.id)})">Remarcar</button>` : ''}
+        ${a.status === 'confirmado' && iniciada && podeMarcar ? `<button class="btn btn-ghost btn-sm" onclick="agendaMarkNoShow(${convJsArg(a.id)},this)">Não compareceu</button>` : ''}
+        ${a.status === 'no_show' && podeMarcar ? `<button class="btn btn-ghost btn-sm" onclick="agendaUndoNoShow(${convJsArg(a.id)},this)">Desfazer</button>` : ''}
         ${pendente ? `<button class="btn btn-ghost btn-sm" onclick="cancelAppointmentFromPanel(${convJsArg(a.id)},this)">Cancelar</button>` : ''}
       </div>
     </div>`;
@@ -8801,6 +8797,253 @@ function renderAgenda(){
     }
     foot.innerHTML = f;
   }
+}
+
+// ── Agir na agenda: novo agendamento, remarcar, não compareceu ──
+// Reaproveita o que o agendamento por transferência já tem: grade de horários livres
+// (GET /api/appointments/availability, horário de Brasília), lista de profissionais
+// (GET /api/appointments/professionals), textos de erro por "code" e a aparência do formulário.
+//   POST  /api/appointments { professional_id, date, time, customer_name, customer_phone, notes }
+//   PATCH /api/appointments/:id { date, time }  (remarcar)  |  { status:'no_show' | 'confirmado' }
+// Todas as rotas respondem erros como { error, code }: a mensagem "error" do servidor é mostrada.
+let agForm = null;   // { kind:'novo'|'remarcar', apptId, profId, profName, atual, date, slots, slot, works, duration, loading, err, info, busy, seq, name, phone, note, profs, profsLoading, profsError }
+
+function agIsStaff(){ return !!currentUser && (currentUser.role === 'admin' || currentUser.role === 'colaborador'); }
+function agErrText(status, data){
+  if(data && typeof data.error === 'string' && data.error) return data.error;
+  return handoffBookErrorText(status, data);
+}
+
+function agFormOpen(kind, apptId){
+  if(agForm && agForm.busy) return;
+  const f = { kind, apptId: apptId || null, profId:'', profName:'', atual:'', date: handoffBrtToday(), slots:null, slot:'', works:true, duration:null,
+    loading:false, err:'', info:'', busy:false, seq:0, name:'', phone:'', note:'', profs:[], profsLoading:false, profsError:'' };
+  if(kind === 'remarcar'){
+    const a = agendaItems.find(x => String(x.id) === String(apptId));
+    if(!a || !agIsStaff()) return;
+    f.profId = a.professional_id ? String(a.professional_id) : '';
+    f.profName = a.professional_name || '';
+    f.name = a.customer_name || 'Cliente';
+    f.atual = handoffFmtWhen(a.start_time);
+    if(!f.profId) f.info = 'Não foi possível identificar o profissional deste agendamento. Atualize a lista e tente de novo.';
+  }else if(currentUser && currentUser.role === 'profissional'){
+    f.profId = String(currentUser.id);
+    f.profName = currentUser.name || '';
+  }
+  agForm = f;
+  agFormRender(true);
+  if(kind === 'novo' && agIsStaff()) agFormLoadProfs();
+  if(f.profId && f.date) agFormLoadSlots();
+}
+function agFormClose(){
+  if(agForm && agForm.busy) return;
+  agForm = null;
+  agFormRender();
+}
+
+async function agFormLoadProfs(){
+  const f = agForm; if(!f) return;
+  f.profsLoading = true; f.profsError = '';
+  agFormRender();
+  try{
+    const res = await apiFetch('/api/appointments/professionals');
+    const d = await res.json().catch(() => null);
+    if(agForm !== f) return;
+    if(res.ok && d && Array.isArray(d.professionals)){
+      f.profs = d.professionals.map(p => ({ id:String(p.id), name:p.name || 'Profissional', especialidade:p.especialidade || '' }));
+    }else if(res.status !== 401){
+      f.profsError = agErrText(res.status, d);
+    }
+  }catch(e){
+    if(agForm === f) f.profsError = 'Não foi possível conectar ao servidor.';
+  }finally{
+    if(agForm === f){ f.profsLoading = false; agFormRender(); }
+  }
+}
+
+function agFormSetProf(v){
+  const f = agForm; if(!f) return;
+  f.profId = String(v || '');
+  const p = f.profs.find(x => x.id === f.profId); f.profName = p ? p.name : '';
+  f.slots = null; f.slot = ''; f.err = ''; f.info = ''; f.seq++; f.loading = false;
+  if(f.profId && f.date) agFormLoadSlots(); else agFormRender();
+}
+function agFormSetDate(v){
+  const f = agForm; if(!f) return;
+  f.date = String(v || '');
+  f.slots = null; f.slot = ''; f.err = ''; f.info = ''; f.seq++; f.loading = false;
+  if(f.profId && f.date) agFormLoadSlots(); else agFormRender();
+}
+function agFormPick(time){
+  const f = agForm;
+  if(!f || !f.slots || !f.slots.some(s => s.time === time)) return;
+  f.slot = time; f.info = '';
+  agFormRender();
+}
+async function agFormLoadSlots(){
+  const f = agForm;
+  if(!f || !f.profId || !f.date) return;
+  const seq = ++f.seq;
+  f.loading = true; f.err = ''; f.slots = null; f.slot = '';
+  agFormRender();
+  try{
+    const qs = new URLSearchParams({ professional_id:f.profId, date:f.date });
+    if(f.kind === 'remarcar' && f.apptId) qs.set('exclude_appointment_id', f.apptId);
+    const res = await apiFetch(`/api/appointments/availability?${qs}`);
+    const data = await res.json().catch(() => ({}));
+    if(agForm !== f || seq !== f.seq) return;
+    if(res.ok && data && Array.isArray(data.slots)){
+      f.slots = data.slots;
+      f.duration = Number(data.duration_minutes) || null;
+      f.works = data.works_this_day !== false;
+    }else if(res.status !== 401){
+      f.err = agErrText(res.status, data);
+    }
+  }catch(e){
+    if(agForm === f && seq === f.seq) f.err = 'Não foi possível conectar ao servidor.';
+  }finally{
+    if(agForm === f && seq === f.seq){ f.loading = false; agFormRender(); }
+  }
+}
+
+function agFormCanConfirm(f){
+  if(!f || f.busy || !f.profId || !f.date || !f.slot) return false;
+  if(f.kind === 'novo' && (!f.name.trim() || !f.phone.trim())) return false;
+  return true;
+}
+function agFormInput(field, el){
+  const f = agForm; if(!f) return;
+  f[field] = el.value;
+  const ok = document.getElementById('ag-form-ok');
+  if(ok) ok.disabled = !agFormCanConfirm(f);
+}
+
+function agFormGridHtml(f){
+  if(!f.profId) return '';
+  if(f.loading) return '<div class="ho-book-note" role="status">Carregando horários…</div>';
+  if(f.err) return `<div class="ho-book-err" role="alert">⚠ ${apuEsc(f.err)}</div>`;
+  if(!f.slots) return '';
+  if(!f.works) return '<div class="ho-book-note">Este profissional não atende neste dia da semana.</div>';
+  if(!f.slots.length) return '<div class="ho-book-note">Sem horários livres neste dia.</div>';
+  const dur = f.duration ? ` · duração de ${apuEsc(f.duration)} min` : '';
+  const btns = f.slots.map(s => {
+    const on = f.slot === s.time;
+    return `<button type="button" role="radio" aria-checked="${on}" class="ho-slot${on ? ' on' : ''}" onclick="agFormPick(${convJsArg(s.time)})">${on ? '✓ ' : ''}${apuEsc(s.time)}</button>`;
+  }).join('');
+  return `<div class="ho-book-note">Horários livres (horário de Brasília)${dur}</div><div class="ho-slots" role="radiogroup" aria-label="Horários livres">${btns}</div>`;
+}
+
+function agFormRender(reveal){
+  const box = document.getElementById('ag-form');
+  if(!box) return;
+  const f = agForm;
+  if(!f){ box.innerHTML = ''; return; }
+  const dis = f.busy ? 'disabled' : '';
+  const staff = agIsStaff();
+  let corpo = '';
+  if(f.kind === 'remarcar'){
+    corpo += `<div class="ho-book-note">Cliente: <b>${apuEsc(f.name)}</b></div>
+      <div class="ho-book-note">Horário atual: <b>${apuEsc(f.atual)}</b>${f.profName ? ' · ' + apuEsc(f.profName) : ''}</div>
+      <div class="ho-book-info">O cliente não recebe mensagem por aqui. Avise o cliente da mudança.</div>`;
+  }else{
+    corpo += `<label class="ho-book-label">Nome do cliente <input class="field" type="text" maxlength="${HANDOFF_NAME_MAX}" autocomplete="off" value="${apuEsc(f.name)}" ${dis} oninput="agFormInput('name',this)"></label>
+      <label class="ho-book-label">Telefone do cliente <input class="field" type="tel" inputmode="tel" maxlength="30" autocomplete="off" placeholder="(DDD) número" value="${apuEsc(f.phone)}" ${dis} oninput="agFormInput('phone',this)"></label>
+      <label class="ho-book-label">Observação <span class="ho-book-note">(opcional)</span> <textarea class="field" maxlength="500" rows="2" ${dis} oninput="agFormInput('note',this)">${apuEsc(f.note)}</textarea></label>`;
+    if(staff){
+      let sel;
+      if(f.profsLoading && !f.profs.length) sel = '<div class="ho-book-note" role="status">Carregando profissionais…</div>';
+      else if(f.profsError) sel = `<div class="ho-book-err" role="alert">⚠ ${apuEsc(f.profsError)} <button type="button" class="notif-dismiss" onclick="agFormLoadProfs()">Tentar de novo</button></div>`;
+      else if(!f.profs.length) sel = '<div class="ho-book-note">Nenhum profissional disponível para agendar no momento. Só aparecem os ativos, aceitando agendamento e com cadastro completo.</div>';
+      else sel = `<select class="field" ${dis} onchange="agFormSetProf(this.value)"><option value="">Escolha o profissional…</option>${f.profs.map(p => `<option value="${apuEsc(p.id)}"${p.id === f.profId ? ' selected' : ''}>${apuEsc(p.name)}${p.especialidade ? ' — ' + apuEsc(p.especialidade) : ''}</option>`).join('')}</select>`;
+      corpo += `<label class="ho-book-label">Profissional ${sel}</label>`;
+    }else{
+      corpo += `<div class="ho-book-note">Na sua agenda${f.profName ? ': <b>' + apuEsc(f.profName) + '</b>' : ''}</div>`;
+    }
+  }
+  corpo += `<label class="ho-book-label">${f.kind === 'remarcar' ? 'Nova data' : 'Data'} <input class="field" type="date" min="${apuEsc(handoffBrtToday())}" value="${apuEsc(f.date)}" ${dis} onchange="agFormSetDate(this.value)"></label>
+    ${agFormGridHtml(f)}
+    ${f.info ? `<div class="ho-book-info" role="status">${apuEsc(f.info)}</div>` : ''}`;
+  const rot = f.kind === 'remarcar' ? 'Remarcar' : 'Novo agendamento';
+  const okTxt = f.busy ? (f.kind === 'remarcar' ? 'Remarcando…' : 'Agendando…') : (f.kind === 'remarcar' ? 'Confirmar nova data' : 'Confirmar agendamento');
+  box.innerHTML = `<div class="ho-conclude ho-book" role="group" aria-label="${apuEsc(rot)}">
+      <div class="ho-conclude-title">${apuEsc(rot)}</div>
+      ${corpo}
+      <div class="notif-row-actions">
+        <button type="button" id="ag-form-ok" class="btn btn-accent btn-sm" ${agFormCanConfirm(f) ? '' : 'disabled'} onclick="agFormConfirm()">${okTxt}</button>
+        <button type="button" class="btn btn-ghost btn-sm" ${dis} onclick="agFormClose()">Fechar</button>
+      </div>
+    </div>`;
+  if(reveal) box.scrollIntoView({ block:'nearest', behavior:'smooth' });
+}
+
+async function agFormConfirm(){
+  const f = agForm;
+  if(!f || !agFormCanConfirm(f)) return;
+  if(f.kind === 'novo' && f.name.trim().length > HANDOFF_NAME_MAX){ showToast(`ℹ️ O nome deve ter até ${HANDOFF_NAME_MAX} caracteres.`); return; }
+  const { profId, date, slot: time } = f;
+  f.busy = true; f.info = '';
+  agFormRender();
+  let fechar = false, recarregarGrade = false;
+  try{
+    let res;
+    if(f.kind === 'remarcar'){
+      res = await apiFetch(`/api/appointments/${encodeURIComponent(f.apptId)}`, {
+        method:'PATCH', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ date, time }) });
+    }else{
+      const corpo = { professional_id: profId, date, time, customer_name: f.name.trim(), customer_phone: f.phone.trim() };
+      if(f.note.trim()) corpo.notes = f.note.trim();
+      res = await apiFetch('/api/appointments', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(corpo) });
+    }
+    const data = await res.json().catch(() => ({}));
+    const code = data && data.code;
+    if(res.ok){
+      fechar = true;
+      const ap = data && data.appointment;
+      const quando = ap && ap.start_time ? handoffFmtWhen(ap.start_time) : `${handoffFmtDateKey(date)} às ${time}`;
+      showToast(f.kind === 'remarcar' ? `✓ Agendamento remarcado para ${quando}. Avise o cliente.` : `✓ Agendamento marcado: ${quando}${f.profName ? ' com ' + f.profName : ''}.`, 6000);
+    }else if(res.status === 401){
+      /* o apiFetch já cuidou da sessão */
+    }else{
+      const msg = agErrText(res.status, data);
+      f.info = msg;
+      if(code === 'horario_ocupado' || code === 'horario_no_passado' || code === 'fora_do_expediente') recarregarGrade = true;
+      showToast(`${res.status >= 500 ? '⚠' : 'ℹ️'} ${msg}`, 7000);
+    }
+  }catch(e){
+    f.info = 'Não foi possível conectar ao servidor.';
+    showToast('⚠ Não foi possível conectar ao servidor.');
+  }finally{
+    f.busy = false;
+    if(fechar && agForm === f) agForm = null;
+    agFormRender();
+    if(fechar) loadAgenda(false, true);
+    else if(recarregarGrade && agForm === f){ const m = f.info; agFormLoadSlots().then(() => { if(agForm === f) { f.info = m; agFormRender(); } }); }
+  }
+}
+
+// ── Cancelar / Não compareceu / Desfazer ──
+async function agendaPatchStatus(id, status, btn, label, okMsg){
+  return withBusy('appt:' + id, btn, label, async () => {
+    try{
+      const res = await apiFetch(`/api/appointments/${encodeURIComponent(id)}`, {
+        method:'PATCH', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ status }) });
+      const d = await res.json().catch(() => ({}));
+      if(!res.ok){ if(res.status !== 401) showToast(`⚠ ${agErrText(res.status, d)}`, 7000); await loadAgenda(false, true); return; }
+      showToast(okMsg);
+      await loadAgenda(false, true);
+    }catch(e){
+      console.error('[agendaPatchStatus] erro:', e);
+      showToast('⚠ Não foi possível conectar ao servidor.');
+    }
+  });
+}
+function agendaMarkNoShow(id, btn){
+  if(!confirm('Registrar que o cliente não compareceu a esta consulta?')) return;
+  return agendaPatchStatus(id, 'no_show', btn, 'Registrando…', '✓ Registrado: não compareceu');
+}
+function agendaUndoNoShow(id, btn){
+  if(!confirm('Desfazer o registro de não comparecimento? A consulta volta para Confirmado.')) return;
+  return agendaPatchStatus(id, 'confirmado', btn, 'Desfazendo…', '✓ Consulta voltou para Confirmado');
 }
 
 // ── Retornos de ligação pendentes ──
@@ -8927,8 +9170,9 @@ function apptAgendaReset(){
   agendaLoading = false; agendaError = null; agendaMoreError = null; agendaMoreBusy = false; agendaProfs = null;
   callbacks = []; cbTotal = 0; cbHasMore = false; cbNext = 0; cbHidden = true; cbError = null; cbMoreBusy = false;
   expandedCallbackId = null;
+  agForm = null;
   const q = document.getElementById('ag-q'); if(q) q.value = '';
-  ['appt-list','cb-list','ag-foot','cb-foot'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
+  ['ag-form','appt-list','cb-list','ag-foot','cb-foot'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
   const card = document.getElementById('cb-card'); if(card) card.style.display = 'none';
 }
 
@@ -9224,7 +9468,7 @@ async function reloadAppointmentsQuiet(){
 }
 
 async function cancelAppointmentFromPanel(id, btn){
-  if(!confirm('Cancelar este agendamento?')) return;
+  if(!confirm('Cancelar este agendamento?\n\nO cliente não recebe mensagem por aqui. Avise o cliente por conta própria.')) return;
   return withBusy('appt:'+id, btn, 'Cancelando…', () => cancelAppointmentWork(id));
 }
 async function cancelAppointmentWork(id){
@@ -12552,10 +12796,10 @@ function closeNotifPanel(){
 }
 
 // ── TRANSFERÊNCIAS PARA HUMANO: aviso na hora e "Vou atender" ──
-// Quem pode atender (admin, colaborador, profissional com todas_assumir) consulta
+// Quem pode atender (admin, colaborador) consulta
 // GET /api/handoffs?v=2 no ritmo que o servidor manda (poll_interval_seconds) e é avisado
 // de transferência pendente com som (bipe a cada 8 s), título da aba piscando e faixa
-// vermelha, até alguém assumir. Quem tem só todas_ver vê a lista no sino, sem som, sem
+// vermelha, até alguém assumir. Quem não pode atender vê a lista no sino, sem som, sem
 // faixa e sem luz, e não conta como "alguém online". A presença só é gravada com o painel
 // visível E o som liberado: sem poder tocar, o painel não finge estar disponível.
 const HANDOFF_BEEP_EVERY_MS = 8000;
@@ -12589,8 +12833,7 @@ let soundUnlocked = false;
 function handoffCanAssume(){
   return !!currentUser && (
     currentUser.role === 'admin' ||
-    currentUser.role === 'colaborador' ||
-    currentUser.permissao === 'todas_assumir'
+    currentUser.role === 'colaborador'
   );
 }
 
@@ -12696,7 +12939,7 @@ function handoffPendingForMe(){
 }
 
 // Avisos informativos do modo B (o cliente final recebeu o telefone do consultório).
-// Mesma regra de quem recebe o alerta: quem pode assumir. Quem só tem todas_ver vê no sino, sem som.
+// Mesma regra de quem recebe o alerta: quem pode assumir. Quem não pode assumir vê no sino, sem som.
 function handoffInfoForMe(){
   return handoffCanAssume() ? handoffList.filter(handoffIsInfo) : [];
 }
