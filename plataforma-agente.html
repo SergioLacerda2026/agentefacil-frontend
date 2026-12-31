@@ -568,6 +568,13 @@ button.toggle.np-switch[aria-disabled="true"]{cursor:progress;opacity:.7}
 #ag-form .ho-slot{min-height:44px;min-width:64px}
 #ag-form .btn{min-height:44px}
 #ag-form .ag-close{padding-left:8px;padding-right:8px;white-space:nowrap}
+#ag-pc:not(:empty){padding-top:4px;padding-bottom:12px}
+#ag-pc .btn{min-height:44px}
+#ag-pc .ag-close{padding-left:8px;padding-right:8px;white-space:nowrap}
+#pe-card summary{list-style:none;cursor:pointer}
+#pe-card summary::-webkit-details-marker{display:none}
+#pe-card summary::after{content:'Abrir ou fechar a lista ▾';font-size:12px;color:var(--muted);margin-left:auto;padding-left:12px}
+@media(max-width:600px){#ag-pc{padding-left:14px!important;padding-right:14px!important}}
 @media(max-width:600px){#ag-form{padding-left:14px!important;padding-right:14px!important}}
 @media(max-width:600px){.ag-bar,.ap-row,.ag-foot{padding-left:14px;padding-right:14px}.ap-day{padding-left:14px}.ag-foot .btn{min-height:44px}}
 
@@ -1639,6 +1646,28 @@ label.field-label{display:block}
 
     <!-- ══ AGENDAMENTOS ══ -->
     <div class="view" id="view-agendamentos">
+      <div class="card" id="cr-card" style="display:none;border-left:4px solid var(--red)">
+        <div class="card-head">
+          <div>
+            <div class="card-title">📨 Desmarcações para a equipe tratar</div>
+            <div class="card-desc" id="cr-count-desc">Profissionais que pediram para desmarcar ou que desmarcaram um agendamento</div>
+          </div>
+        </div>
+        <div style="padding:8px 0" id="cr-list"></div>
+        <div class="ag-foot" id="cr-foot"></div>
+      </div>
+      <div class="card" id="pe-card" style="display:none">
+        <details id="pe-details">
+          <summary class="card-head">
+            <div>
+              <div class="card-title">📋 Informativo: o que os profissionais fizeram</div>
+              <div class="card-desc" id="pe-count-desc"></div>
+            </div>
+          </summary>
+          <div style="padding:8px 0" id="pe-list"></div>
+          <div class="ag-foot" id="pe-foot"></div>
+        </details>
+      </div>
       <div class="card" id="held-card" style="display:none;border-left:4px solid var(--red)">
         <div class="card-head">
           <div>
@@ -1671,6 +1700,7 @@ label.field-label{display:block}
           </div>
         </div>
         <div id="ag-form" style="padding:0 22px"></div>
+        <div id="ag-pc" style="padding:0 22px"></div>
         <div class="ag-bar">
           <div class="ag-seg" id="ag-seg" role="group" aria-label="Período da agenda"></div>
           <div class="ag-filters">
@@ -4957,7 +4987,7 @@ function bhPaintHol(){
       const hh = bh.hol[a];
       const pend = hh && typeof hh.pending === 'boolean' ? hh.pending : (bh.status?.holidays?.pending_years || []).map(Number).includes(a);
       const on = a === y;
-      return `<button type="button" class="btn btn-ghost btn-sm bh-year${on ? ' on' : ''}" aria-pressed="${on}" onclick="bhSetYear(${a})">${on ? '✓ ' : ''}${a} — ${hh && hh.loading && !hh.items ? 'carregando' : pend ? 'lista pendente' : 'lista concluída'}</button>`;
+      return `<button type="button" class="btn btn-ghost btn-sm bh-year${on ? ' on' : ''}" aria-pressed="${on}" onclick="bhSetYear(${a})">${on ? '▸ ' : ''}${hh && hh.loading && !hh.items ? '' : pend ? '' : '✓ '}${a} — ${hh && hh.loading && !hh.items ? 'carregando' : pend ? 'lista pendente' : 'lista concluída'}</button>`;
     }).join('') + '</div>';
   }
   if(h.loading && !h.items){
@@ -9180,7 +9210,8 @@ function openAgendaTab(){
 
 async function loadAppointmentsFromServer(){
   loadHeld();
-  await Promise.all([loadAgenda(false), loadCallbacks(false)]);
+  pcLoadMode();
+  await Promise.all([loadAgenda(false), loadCallbacks(false), crLoad(false), peLoad(false)]);
 }
 
 // ── Agenda ──
@@ -9306,6 +9337,7 @@ function apptRowHtml(a){
   const iniciada = !isNaN(ini) && ini <= Date.now();
   const minha = agendaEscopo === 'propria' || (!!currentUser && a.professional_id != null && String(a.professional_id) === String(currentUser.id));
   const podeMarcar = agIsStaff() || minha;
+  const ehProf = !!currentUser && currentUser.role === 'profissional';
   let chip;
   if(a.status === 'confirmado' && past){
     chip = { glyph:'🕓', label:'Horário já passou', cor:'var(--muted)' };
@@ -9323,13 +9355,15 @@ function apptRowHtml(a){
         ${a.professional_name ? `<div style="font-size:12px;color:var(--ink);overflow-wrap:anywhere">${lbl('Profissional')} ${apuEsc(a.professional_name)}${a.professional_specialty ? ` (${apuEsc(a.professional_specialty)})` : ''}</div>` : ''}
         <div style="font-size:12px;color:var(--ink);overflow-wrap:anywhere">${lbl('Marcado por')} ${marcado ? apuEsc(marcado) : '<span style="color:var(--muted)">não informado</span>'}</div>
         ${a.status === 'cancelado' ? `<div style="font-size:12px;color:var(--ink);overflow-wrap:anywhere">${lbl('Cancelado por')} ${apuEsc(cancelado)}</div>` : ''}
+        ${pcRowNote(a)}
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;border:1px solid ${chip.cor};color:var(--ink)">${chip.glyph} ${apuEsc(chip.label)}</span>
         ${a.status === 'confirmado' && futura && agIsStaff() ? `<button class="btn btn-ghost btn-sm" onclick="agFormOpen('remarcar',${convJsArg(a.id)})">Remarcar</button>` : ''}
         ${a.status === 'confirmado' && iniciada && podeMarcar ? `<button class="btn btn-ghost btn-sm" onclick="agendaMarkNoShow(${convJsArg(a.id)},this)">Não compareceu</button>` : ''}
         ${a.status === 'no_show' && podeMarcar ? `<button class="btn btn-ghost btn-sm" onclick="agendaUndoNoShow(${convJsArg(a.id)},this)">Desfazer</button>` : ''}
-        ${pendente ? `<button class="btn btn-ghost btn-sm" onclick="cancelAppointmentFromPanel(${convJsArg(a.id)},this)">Cancelar</button>` : ''}
+        ${pendente && agIsStaff() ? `<button class="btn btn-ghost btn-sm" onclick="cancelAppointmentFromPanel(${convJsArg(a.id)},this)">Cancelar</button>` : ''}
+        ${pendente && ehProf ? pcRowAction(a) : ''}
       </div>
     </div>`;
 }
@@ -9505,7 +9539,7 @@ function agFormGridHtml(f){
   const dur = f.duration ? ` · duração de ${apuEsc(f.duration)} min` : '';
   const btns = f.slots.map(s => {
     const on = f.slot === s.time;
-    return `<button type="button" role="radio" aria-checked="${on}" class="ho-slot${on ? ' on' : ''}" onclick="agFormPick(${convJsArg(s.time)})">${on ? '✓ ' : ''}${apuEsc(s.time)}</button>`;
+    return `<button type="button" role="radio" aria-checked="${on}" class="ho-slot${on ? ' on' : ''}" onclick="agFormPick(${convJsArg(s.time)})">${apuEsc(s.time)}</button>`;
   }).join('');
   return `<div class="ho-book-note">Horários livres (horário de Brasília)${dur}</div><div class="ho-slots" role="radiogroup" aria-label="Horários livres">${btns}</div>`;
 }
@@ -9621,6 +9655,369 @@ function agendaMarkNoShow(id, btn){
 function agendaUndoNoShow(id, btn){
   if(!confirm('Desfazer o registro de não comparecimento? A consulta volta para Confirmado.')) return;
   return agendaPatchStatus(id, 'confirmado', btn, 'Desfazendo…', '✓ Consulta voltou para Confirmado');
+}
+
+// ── DESMARCAÇÃO PELO PROFISSIONAL, FILA DA EQUIPE E INFORMATIVO ──
+// Profissional (uma ação só, o rótulo vem do servidor):
+//   GET  /api/appointments/professional-cancel-mode → { mode:'solicitar_equipe'|'desmarcar', label, envia_mensagem_ao_cliente, cancela_agora, descricao, reason, reason_text, server_time, mensagem_modelo }
+//   POST /api/appointments/:id/professional-cancel { expected_mode } → 409 acao_mudou { mode, label } (nada foi feito)
+// Administrador e colaborador (fila): GET /api/appointments/cancel-requests, PATCH /api/appointments/cancel-requests/:id { status:'atendido'|'dispensado' }
+// Só administrador (informativo): GET /api/appointments/professional-cancellations, PATCH .../professional-cancellations/seen { all:true } | { ids }
+// Com migracao_pendente ou rota inexistente (404) as caixas ficam escondidas e a aba segue normal.
+const CR_LIMIT = 50;
+let crItems = [], crPending = 0, crHasMore = false, crNext = 0, crHidden = true, crError = null, crMoreBusy = false, crSeq = 0;
+let peItems = [], peUnseen = 0, peHasMore = false, peNext = 0, peHidden = true, peError = null, peMoreBusy = false, peSeq = 0;
+let pcMode = null, pcModeSeq = 0;     // ação do profissional (null = ainda sem carga ou indisponível: sem botão)
+let pcAct = null;                     // { apptId, expected, mode, busy, err, info, result }
+
+function crIsStaff(){ return !!currentUser && (currentUser.role === 'admin' || currentUser.role === 'colaborador'); }
+function crReset(){
+  crSeq++; peSeq++; pcModeSeq++;
+  crItems = []; crPending = 0; crHasMore = false; crNext = 0; crHidden = true; crError = null; crMoreBusy = false;
+  peItems = []; peUnseen = 0; peHasMore = false; peNext = 0; peHidden = true; peError = null; peMoreBusy = false;
+  pcMode = null; pcAct = null;
+  ['cr-list','cr-foot','pe-list','pe-foot','ag-pc'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
+  ['cr-card','pe-card'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+}
+const CR_KIND_TEXT = { solicitacao:'Pedido: o profissional quer que a equipe desmarque', desmarcacao:'O profissional desmarcou o agendamento' };
+const CR_STATUS_TEXT = { pendente:'Pendente', atendido:'Atendido', dispensado:'Dispensado' };
+function crWhen(ap){
+  return ap && ap.start_time ? `${formatApptDateOnly(ap.start_time)} às ${formatApptTimeOnly(ap.start_time)}` : 'data não informada';
+}
+function crStepsOf(r){
+  const p = r && r.proximos_passos;
+  const arr = Array.isArray(p) ? p : (p ? [p] : []);
+  return arr.map(x => typeof x === 'string' ? x : (x && (x.texto || x.text)) || '').filter(Boolean);
+}
+const crLbl = t => `<span style="font-weight:600;color:var(--muted)">${t}:</span>`;
+
+// ── Fila (administrador e colaborador) ──
+async function crLoad(append){
+  if(!crIsStaff()){ crHidden = true; renderCr(); return; }
+  const seq = ++crSeq;
+  const offset = append ? crNext : 0;
+  if(append) crMoreBusy = true;
+  try{
+    const res = await apiFetch(`/api/appointments/cancel-requests?limit=${CR_LIMIT}&offset=${offset}`, { quiet:true });
+    if(seq !== crSeq) return;
+    const data = await res.json().catch(() => ({}));
+    if(seq !== crSeq) return;
+    if(res.status === 401) return;
+    if(!res.ok){
+      if(res.status === 403 || res.status === 404 || (data && (data.migracao_pendente || data.code === 'migracao_pendente'))){ crHidden = true; crItems = []; crPending = 0; return; }
+      throw new Error(data.error || `Erro ${res.status}`);
+    }
+    if(data.migracao_pendente){ crHidden = true; crItems = []; crPending = 0; return; }
+    const novos = Array.isArray(data.requests) ? data.requests : [];
+    if(append){ const ja = new Set(crItems.map(r => r.id)); crItems = crItems.concat(novos.filter(r => !ja.has(r.id))); }
+    else crItems = novos;
+    crPending = typeof data.pending_total === 'number' ? data.pending_total : crItems.length;
+    crHasMore = data.has_more === true;
+    crNext = typeof data.next_offset === 'number' ? data.next_offset : crItems.length;
+    crHidden = false; crError = null;
+  }catch(e){
+    if(seq !== crSeq) return;
+    console.error('[crLoad] erro:', e);
+    crHidden = false; crError = 'Não foi possível carregar os pedidos de desmarcação.';
+    if(!append) crItems = [];
+  }finally{
+    if(seq === crSeq){ crMoreBusy = false; renderCr(); renderAgenda(); }
+  }
+}
+function crRowHtml(r){
+  const ap = r.appointment || {};
+  const by = r.requested_by && (r.requested_by.name || r.requested_by.professional_name) || (ap.professional_name || 'profissional');
+  const av = r.aviso_cliente || {};
+  const passos = crStepsOf(r);
+  const cancelado = ap.status === 'cancelado';
+  return `
+    <div class="ap-row">
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+        <div style="font-size:13px;font-weight:700;color:var(--ink);overflow-wrap:anywhere">${apuEsc(CR_KIND_TEXT[r.kind] || 'Pedido de desmarcação')}</div>
+        <div style="font-size:13px;color:var(--ink);overflow-wrap:anywhere">${crLbl('Cliente')} ${apuEsc(ap.customer_name || 'Cliente')}${ap.customer_phone ? ` <span style="color:var(--muted)">· ${apuEsc(formatApptPhone(ap.customer_phone))}</span>` : ''}</div>
+        <div style="font-size:12px;color:var(--ink)">${crLbl('Agendamento')} ${apuEsc(crWhen(ap))}${ap.professional_name ? ' · ' + apuEsc(ap.professional_name) : ''}</div>
+        <div style="font-size:12px;color:var(--ink);overflow-wrap:anywhere">${crLbl('Situação do agendamento')} ${apuEsc(apptStatusLabel[ap.status] || ap.status || 'não informada')}</div>
+        <div style="font-size:12px;color:var(--ink);overflow-wrap:anywhere">${crLbl(r.kind === 'desmarcacao' ? 'Desmarcado por' : 'Pedido feito por')} ${apuEsc(by)}${r.created_at ? ' em ' + apuEsc(notifFmtDate(r.created_at)) : ''}</div>
+        ${av.texto ? `<div style="font-size:12px;color:var(--ink)">${crLbl('Aviso ao cliente')}<div style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px">${apuEsc(av.texto)}</div></div>` : ''}
+        ${av.motivo ? `<div style="font-size:12px;color:var(--ink);overflow-wrap:anywhere">${crLbl('Motivo')} ${apuEsc(av.motivo)}</div>` : ''}
+        ${passos.length ? `<div style="font-size:12px;color:var(--ink)">${crLbl('O que fazer')}<ul style="margin:2px 0 0;padding-left:18px">${passos.map(t => `<li>${apuEsc(t)}</li>`).join('')}</ul></div>` : ''}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;border:1px solid var(--amber);color:var(--ink)">⏳ Pendente${cancelado ? ' · agendamento já cancelado' : ''}</span>
+        <button class="btn btn-accent btn-sm" onclick="crResolve(${convJsArg(r.id)},'atendido',this)">Marcar como atendido</button>
+        <button class="btn btn-ghost btn-sm" onclick="crResolve(${convJsArg(r.id)},'dispensado',this)">${r.kind === 'desmarcacao' ? 'Dispensar' : 'Dispensar pedido'}</button>
+      </div>
+    </div>`;
+}
+function renderCr(){
+  const card = document.getElementById('cr-card');
+  if(!card) return;
+  card.style.display = crHidden ? 'none' : '';
+  if(!crHidden){
+    const desc = document.getElementById('cr-count-desc');
+    const list = document.getElementById('cr-list');
+    const foot = document.getElementById('cr-foot');
+    if(desc) desc.textContent = crError ? 'Não foi possível carregar' : `${crPending} pendente${crPending !== 1 ? 's' : ''}${crItems.length < crPending ? ` · mostrando ${crItems.length}` : ''}`;
+    if(list){
+      if(crError) list.innerHTML = `<div role="alert" style="padding:16px 22px;color:var(--red);font-size:13px">⚠ ${apuEsc(crError)}<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="crLoad(false)">Tentar de novo</button></div></div>`;
+      else if(!crItems.length) list.innerHTML = '<div style="padding:16px 22px;color:var(--muted);font-size:13px">Nenhum pedido de desmarcação pendente.</div>';
+      else list.innerHTML = crItems.map(crRowHtml).join('');
+    }
+    if(foot) foot.innerHTML = crHasMore && !crError
+      ? `<button class="btn btn-ghost btn-sm" ${crMoreBusy ? 'disabled' : ''} onclick="crLoad(true)">${crMoreBusy ? 'Carregando…' : 'Carregar mais pedidos'}</button>` : '';
+  }
+  renderPe();
+}
+function crResolve(id, status, btn){
+  const r = crItems.find(x => String(x.id) === String(id));
+  const desm = !!r && r.kind === 'desmarcacao';
+  const msg = status === 'atendido'
+    ? (desm ? 'Marcar esta desmarcação como atendida? ' : 'Marcar este pedido como atendido? ') + 'Confirme que você já tomou as providências e avisou o cliente.'
+    : (desm ? 'Dispensar esta desmarcação? Nada será feito por aqui.' : 'Dispensar este pedido? Nada será feito com o agendamento por aqui.');
+  if(!confirm(msg)) return;
+  return withBusy('cr:' + id, btn, status === 'atendido' ? 'Concluindo…' : 'Dispensando…', async () => {
+    try{
+      const res = await apiFetch(`/api/appointments/cancel-requests/${encodeURIComponent(id)}`, {
+        method:'PATCH', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ status }) });
+      const d = await res.json().catch(() => ({}));
+      if(res.status === 401) return;
+      if(!res.ok){
+        showToast(`${res.status === 409 ? 'ℹ️' : '⚠'} ${agErrText(res.status, d)}`, 7000);   // 409 pedido_ja_resolvido: mostra e recarrega
+      }else{
+        showToast(status === 'atendido' ? (desm ? '✓ Desmarcação marcada como atendida' : '✓ Pedido marcado como atendido') : (desm ? '✓ Desmarcação dispensada' : '✓ Pedido dispensado'));
+      }
+      await Promise.all([crLoad(false), peLoad(false), loadAgenda(false, true)]);
+      refreshNotifications();
+    }catch(e){
+      console.error('[crResolve] erro:', e);
+      showToast('⚠ Não foi possível conectar ao servidor.');
+    }
+  });
+}
+
+// ── Informativo (só administrador): o que os profissionais fizeram ──
+async function peLoad(append){
+  if(currentUser?.role !== 'admin'){ peHidden = true; renderPe(); return; }
+  const seq = ++peSeq;
+  const offset = append ? peNext : 0;
+  if(append) peMoreBusy = true;
+  try{
+    const res = await apiFetch(`/api/appointments/professional-cancellations?limit=${CR_LIMIT}&offset=${offset}`, { quiet:true });
+    if(seq !== peSeq) return;
+    const data = await res.json().catch(() => ({}));
+    if(seq !== peSeq) return;
+    if(res.status === 401) return;
+    if(!res.ok){
+      if(res.status === 403 || res.status === 404 || (data && (data.migracao_pendente || data.code === 'migracao_pendente'))){ peHidden = true; peItems = []; peUnseen = 0; return; }
+      throw new Error(data.error || `Erro ${res.status}`);
+    }
+    if(data.migracao_pendente){ peHidden = true; peItems = []; peUnseen = 0; return; }
+    const novos = Array.isArray(data.events) ? data.events : [];
+    if(append){ const ja = new Set(peItems.map(r => r.id)); peItems = peItems.concat(novos.filter(r => !ja.has(r.id))); }
+    else peItems = novos;
+    peUnseen = typeof data.unseen_count === 'number' ? data.unseen_count : 0;
+    peHasMore = data.has_more === true;
+    peNext = typeof data.next_offset === 'number' ? data.next_offset : peItems.length;
+    peHidden = false; peError = null;
+  }catch(e){
+    if(seq !== peSeq) return;
+    console.error('[peLoad] erro:', e);
+    peHidden = false; peError = 'Não foi possível carregar o informativo.';
+    if(!append) peItems = [];
+  }finally{
+    if(seq === peSeq){ peMoreBusy = false; renderPe(); }
+  }
+}
+// Sem repetir a fila: pedido ainda pendente só aponta para a fila; os detalhes ficam lá.
+function peRowHtml(ev){
+  const ap = ev.appointment || {};
+  const by = ev.requested_by && (ev.requested_by.name || ev.requested_by.professional_name) || (ap.professional_name || 'Profissional');
+  const acao = ev.kind === 'desmarcacao' ? 'desmarcou' : 'pediu para desmarcar';
+  const st = CR_STATUS_TEXT[ev.status] || ev.status || '';
+  const av = ev.aviso_cliente || {};
+  const fim = ev.status === 'pendente'
+    ? 'Situação: pendente. Está na fila “Desmarcações para a equipe tratar”, no topo.'
+    : `Situação: ${apuEsc(st)}.${av.texto ? ' Aviso ao cliente: ' + apuEsc(av.texto) : ''}${av.motivo ? ' Motivo: ' + apuEsc(av.motivo) : ''}`;
+  const visto = !!ev.admin_seen_at;   // null = novo
+  return `
+    <div class="ap-row">
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+        <div style="font-size:13px;color:var(--ink);overflow-wrap:anywhere"><b>${apuEsc(by)}</b> ${acao} o agendamento de <b>${apuEsc(ap.customer_name || 'Cliente')}</b> (${apuEsc(crWhen(ap))})${ev.created_at ? ' · ' + apuEsc(notifFmtDate(ev.created_at)) : ''}</div>
+        <div style="font-size:12px;color:var(--ink);overflow-wrap:anywhere">${fim}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px;border:1px solid var(--border);color:var(--ink)">${visto ? '✓ Visto' : '● Novo'}</span>
+        ${!visto ? `<button class="btn btn-ghost btn-sm" onclick="peMarkSeen({ ids:[${convJsArg(ev.id)}] },this)">Marcar como visto</button>` : ''}
+      </div>
+    </div>`;
+}
+function renderPe(){
+  const card = document.getElementById('pe-card');
+  if(!card) return;
+  card.style.display = peHidden ? 'none' : '';
+  if(peHidden) return;
+  const desc = document.getElementById('pe-count-desc');
+  const list = document.getElementById('pe-list');
+  const foot = document.getElementById('pe-foot');
+  if(desc) desc.textContent = peError ? 'Não foi possível carregar' : (peUnseen > 0 ? `${peUnseen} novo${peUnseen !== 1 ? 's' : ''} para você ver` : 'Nada novo');
+  if(list){
+    if(peError) list.innerHTML = `<div role="alert" style="padding:16px 22px;color:var(--red);font-size:13px">⚠ ${apuEsc(peError)}<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="peLoad(false)">Tentar de novo</button></div></div>`;
+    else if(!peItems.length) list.innerHTML = '<div style="padding:16px 22px;color:var(--muted);font-size:13px">Nenhum profissional pediu ou fez desmarcação.</div>';
+    else list.innerHTML = (peUnseen > 0 ? '<div style="padding:0 22px 8px"><button class="btn btn-ghost btn-sm" onclick="peMarkSeen({ all:true },this)">Marcar tudo como visto</button></div>' : '') + peItems.map(peRowHtml).join('');
+  }
+  if(foot) foot.innerHTML = peHasMore && !peError
+    ? `<button class="btn btn-ghost btn-sm" ${peMoreBusy ? 'disabled' : ''} onclick="peLoad(true)">${peMoreBusy ? 'Carregando…' : 'Carregar mais'}</button>` : '';
+}
+function peMarkSeen(body, btn){
+  return withBusy('pe-seen', btn, 'Marcando…', async () => {
+    try{
+      const res = await apiFetch('/api/appointments/professional-cancellations/seen', {
+        method:'PATCH', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) });
+      const d = await res.json().catch(() => ({}));
+      if(res.status === 401) return;
+      if(!res.ok) showToast(`⚠ ${agErrText(res.status, d)}`, 7000);
+      await peLoad(false);
+      refreshNotifications();
+    }catch(e){
+      console.error('[peMarkSeen] erro:', e);
+      showToast('⚠ Não foi possível conectar ao servidor.');
+    }
+  });
+}
+function goToCancelRequests(){
+  closeNotifPanel();
+  setTab('agendamentos');
+  setTimeout(() => { const c = document.getElementById('cr-card'); if(c && c.style.display !== 'none') c.scrollIntoView({ behavior:'smooth', block:'start' }); }, 500);
+}
+
+// ── Profissional: a ação única de desmarcação ──
+async function pcLoadMode(){
+  if(currentUser?.role !== 'profissional'){ pcMode = null; return null; }
+  const seq = ++pcModeSeq;
+  try{
+    const res = await apiFetch('/api/appointments/professional-cancel-mode', { quiet:true });
+    const d = await res.json().catch(() => null);
+    if(seq !== pcModeSeq) return pcMode;
+    pcMode = res.ok && d && (d.mode === 'solicitar_equipe' || d.mode === 'desmarcar') && d.label ? d : null;
+  }catch(e){
+    if(seq === pcModeSeq) pcMode = null;
+  }
+  if(seq === pcModeSeq) renderAgenda();
+  return pcMode;
+}
+function pcRowAction(a){
+  return pcMode && !a.pedido_desmarcacao
+    ? `<button class="btn btn-ghost btn-sm" onclick="pcOpen(${convJsArg(a.id)},this)">${apuEsc(pcMode.label)}</button>` : '';
+}
+// Linha de pedido aberto/encerrado na agenda (profissional: "enviado à equipe"; equipe: o aviso ao cliente da fila).
+function pcRowNote(a){
+  const pd = a.pedido_desmarcacao;
+  if(!pd) return '';
+  const quando = pd.created_at ? ` em ${apuEsc(notifFmtDate(pd.created_at))}` : '';
+  const quem = pd.requested_by && pd.requested_by.name ? apuEsc(pd.requested_by.name) : 'o profissional';
+  if(currentUser?.role === 'profissional'){
+    const fim = pd.status === 'pendente' ? 'Aguardando a equipe.' : pd.status === 'atendido' ? 'A equipe atendeu o pedido.' : pd.status === 'dispensado' ? 'A equipe dispensou o pedido.' : '';
+    return `<div style="font-size:12px;color:var(--ink);font-weight:600">📨 Pedido de desmarcação enviado à equipe${quando}. ${fim}</div>`;
+  }
+  if(pd.status !== 'pendente') return `<div style="font-size:12px;color:var(--ink)">📨 Pedido de desmarcação de ${quem}${quando}: ${apuEsc(CR_STATUS_TEXT[pd.status] || pd.status || '')}.</div>`;
+  const r = crItems.find(x => x.appointment && String(x.appointment.id) === String(a.id));
+  const av = r && r.aviso_cliente || {};
+  return `<div class="pc-note warn" style="margin:4px 0 0">⚠ Pedido de desmarcação aberto, feito por ${quem}${quando}. ${r ? `${av.texto ? 'Aviso ao cliente: ' + apuEsc(av.texto) + ' ' : ''}${av.motivo ? 'Motivo: ' + apuEsc(av.motivo) + '. ' : ''}` : ''}Veja o que fazer na fila “Desmarcações para a equipe tratar”, no topo da aba.</div>`;
+}
+async function pcOpen(id, btn){
+  return withBusy('pc-open', btn, 'Abrindo…', async () => {
+    const m = await pcLoadMode();   // o rótulo e o modo podem ter mudado desde a última carga
+    if(!m){ showToast('⚠ Não foi possível carregar a ação agora. Atualize a lista e tente de novo.', 7000); return; }
+    pcAct = { apptId:id, expected:m.mode, busy:false, err:'', info:'', result:null };
+    pcRender(true);
+  });
+}
+function pcClose(){
+  if(pcAct && pcAct.busy) return;
+  pcAct = null;
+  pcRender();
+}
+function pcRender(reveal){
+  const box = document.getElementById('ag-pc');
+  if(!box) return;
+  const p = pcAct;
+  if(!p){ box.innerHTML = ''; return; }
+  const dis = p.busy ? 'disabled' : '';
+  if(p.result){
+    const r = p.result.data || {};
+    let linhas = '';
+    if(p.result.mode === 'solicitar_equipe'){
+      linhas += `<div class="ho-book-note"><b>${r.already_requested ? 'Este agendamento já tinha um pedido enviado à equipe. Nada novo foi enviado.' : 'Pedido enviado à equipe.'}</b></div>`;
+      if(r.mensagem_ao_profissional) linhas += `<div class="ho-book-note">${apuEsc(r.mensagem_ao_profissional)}</div>`;
+    }else{
+      const av = r.aviso_cliente || {};
+      linhas += '<div class="ho-book-note"><b>Agendamento desmarcado.</b></div>';
+      if(r.mensagem_ao_profissional) linhas += `<div class="ho-book-note">${apuEsc(r.mensagem_ao_profissional)}</div>`;
+      linhas += `<div class="ho-book-info"><b>Aviso ao cliente: ${av.enviado === true ? 'enviado' : 'não enviado'}</b>${av.texto ? `<div style="white-space:pre-wrap;margin-top:4px">${apuEsc(av.texto)}</div>` : ''}${av.motivo ? `<div style="margin-top:4px">Motivo: ${apuEsc(av.motivo)}</div>` : ''}</div>`;
+    }
+    box.innerHTML = `<div class="ho-conclude ho-book" role="status" aria-label="Resultado">
+        <div class="ho-conclude-title">${apuEsc(p.result.label)}</div>
+        ${linhas}
+        <div class="notif-row-actions"><button type="button" class="btn btn-accent btn-sm" onclick="pcClose()">Entendi</button></div>
+      </div>`;
+    if(reveal) box.scrollIntoView({ block:'nearest', behavior:'smooth' });
+    return;
+  }
+  const m = pcMode || {};
+  const a = agendaItems.find(x => String(x.id) === String(p.apptId)) || {};
+  const quem = `${apuEsc(a.customer_name || 'Cliente')}${a.start_time ? ' · ' + apuEsc(crWhen(a)) : ''}`;
+  let corpo = `<div class="ho-book-note">Agendamento: <b>${quem}</b></div>`;
+  if(p.info) corpo += `<div class="ho-book-info" role="alert">${apuEsc(p.info)}</div>`;
+  if(m.descricao) corpo += `<div class="ho-book-note" style="white-space:pre-wrap">${apuEsc(m.descricao)}</div>`;
+  if(m.reason_text) corpo += `<div class="ho-book-note">${apuEsc(m.reason_text)}</div>`;
+  if(m.mode === 'desmarcar'){
+    corpo += `<div class="ho-book-info"><b>Se o WhatsApp permitir, o cliente receberá esta mensagem:</b><div style="white-space:pre-wrap;margin-top:4px">${apuEsc(m.mensagem_modelo || 'Mensagem não informada pelo servidor.')}</div></div>
+      <div class="ho-book-info"><b>Não dá para desfazer.</b> O agendamento será cancelado agora.</div>`;
+  }else if(m.cancela_agora === false){
+    corpo += '<div class="ho-book-info">Nada será cancelado agora: o agendamento continua marcado até a equipe decidir.</div>';
+  }
+  if(p.err) corpo += `<div class="ho-book-err" role="alert">⚠ ${apuEsc(p.err)}</div>`;
+  box.innerHTML = `<div class="ho-conclude ho-book" role="group" aria-label="${apuEsc(m.label || 'Desmarcação')}">
+      <div class="ho-conclude-title">${apuEsc(m.label || 'Desmarcação')}</div>
+      ${corpo}
+      <div class="notif-row-actions">
+        <button type="button" class="btn btn-accent btn-sm" ${dis} onclick="pcConfirm(this)">${p.busy ? 'Enviando…' : 'Confirmar: ' + apuEsc(m.label || '')}</button>
+        <button type="button" class="btn btn-ghost btn-sm ag-close" ${dis} onclick="pcClose()">Fechar</button>
+      </div>
+    </div>`;
+  if(reveal) box.scrollIntoView({ block:'nearest', behavior:'smooth' });
+}
+async function pcConfirm(btn){
+  const p = pcAct;
+  if(!p || p.busy) return;
+  p.busy = true; p.err = ''; p.info = '';
+  pcRender();
+  try{
+    const res = await apiFetch(`/api/appointments/${encodeURIComponent(p.apptId)}/professional-cancel`, {
+      method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ expected_mode: p.expected }) });
+    const d = await res.json().catch(() => ({}));
+    if(pcAct !== p) return;
+    if(res.status === 401){ /* o apiFetch já cuidou da sessão */ }
+    else if(res.ok){
+      p.result = { mode: p.expected, label: (pcMode && pcMode.label) || 'Desmarcação', data: d };
+      loadAgenda(false, true);
+    }else if(res.status === 409 && d && d.code === 'acao_mudou'){
+      // Nada foi feito: atualiza o rótulo e pede nova confirmação.
+      p.busy = false;
+      const m = await pcLoadMode();
+      if(pcAct !== p) return;
+      if(m) p.expected = m.mode;
+      p.info = `A ação mudou${d.label ? ' para “' + d.label + '”' : ''}. Nada foi feito. Leia de novo e confirme se quiser continuar.`;
+    }else{
+      p.err = agErrText(res.status, d);
+      if(res.status === 404 || res.status === 409) loadAgenda(false, true);
+    }
+  }catch(e){
+    console.error('[pcConfirm] erro:', e);
+    if(pcAct === p) p.err = 'Não foi possível conectar ao servidor. Nada foi feito.';
+  }finally{
+    if(pcAct === p){ p.busy = false; pcRender(true); }
+  }
 }
 
 // ── Retornos de ligação pendentes ──
@@ -9740,6 +10137,7 @@ async function markCallbackDoneWork(id){
 }
 
 function apptAgendaReset(){
+  crReset();
   agendaSeq++; cbSeq++;
   clearTimeout(agendaQTimer);
   agendaPeriod = 'proximos'; agendaProf = ''; agendaQ = '';
@@ -12953,6 +13351,28 @@ const NOTIF_SOURCES = [
     count: items => items.reduce((n, x) => n + (x.n || 0), 0),
   },
   {
+    // Pendências de desmarcação para a equipe tratar (administrador e colaborador): aviso único com atalho para a fila.
+    id: 'cancelRequests',
+    icon: 'calX', color: '#B91C1C', time: () => Date.now(),
+    kind: 'link',
+    title: 'Desmarcações para a equipe tratar',
+    applies: () => currentUser?.role === 'admin' || currentUser?.role === 'colaborador',
+    load: () => apiFetch('/api/appointments/cancel-requests?limit=1', { skipAuthGuard: true, quiet: true }),
+    pick: d => d && Number(d.pending_total) > 0 ? [{ n: Number(d.pending_total) }] : [],
+    count: items => items.reduce((n, x) => n + (x.n || 0), 0),
+  },
+  {
+    // Informativo do que os profissionais fizeram (só administrador): novos ainda não vistos.
+    id: 'proCancelEvents',
+    icon: 'calX', color: '#B45309', time: () => Date.now(),
+    kind: 'link',
+    title: 'Profissionais que desmarcaram',
+    applies: () => currentUser?.role === 'admin',
+    load: () => apiFetch('/api/appointments/professional-cancellations?limit=1', { skipAuthGuard: true, quiet: true }),
+    pick: d => d && Number(d.unseen_count) > 0 ? [{ n: Number(d.unseen_count) }] : [],
+    count: items => items.reduce((n, x) => n + (x.n || 0), 0),
+  },
+  {
     // Seção separada da fila de aprovação: aqui é só ligar pro cliente novo.
     // Item por item (nome + telefone), sem "marcar todas" — ligar é ação
     // individual. Um mesmo pedido pode passar antes pela fila de aprovação e
@@ -13165,6 +13585,16 @@ function notifLinkRowHtml(source, items){
     return `<div class="notif-row">
       <div class="notif-row-text">${n} agendamento${n===1?'':'s'} retido${n===1?'':'s'} aguardando a sua decisão.</div>
       <div class="notif-row-actions"><button class="btn btn-accent btn-sm" onclick="goToHeldAppointments()">Ver retidos →</button></div>
+    </div>`;
+  }
+  if(source.id === 'cancelRequests' || source.id === 'proCancelEvents'){
+    const n = source.count(items);
+    const txt = source.id === 'cancelRequests'
+      ? `${n} pendência${n===1?'':'s'} de desmarcação para a equipe tratar.`
+      : `${n} aviso${n===1?'':'s'} novo${n===1?'':'s'} de profissionais que pediram ou fizeram desmarcação.`;
+    return `<div class="notif-row">
+      <div class="notif-row-text">${txt}</div>
+      <div class="notif-row-actions"><button class="btn btn-accent btn-sm" onclick="goToCancelRequests()">Ver na agenda →</button></div>
     </div>`;
   }
   if(source.id === 'activationReady'){
